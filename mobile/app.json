@@ -35,6 +35,7 @@
     ],
     "ios": {
       "bundleIdentifier": "ro.laboratoremanuela.app",
+      "googleServicesFile": "./GoogleService-Info.plist",
       "buildNumber": "1",
       "supportsTablet": false,
       "associatedDomains": [
@@ -53,6 +54,7 @@
     },
     "android": {
       "package": "ro.laboratoremanuela.app",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 1,
       "intentFilters": [
         {

@@ -2,7 +2,7 @@
   "name": "emanuela-functions",
   "description": "Firebase Cloud Functions for Laborator Emanuela push notifications, smart segmentation, Happy Hour auto-alerts, preorder reminders, and KDS order updates.",
   "engines": {
-    "node": "20"
+    "node": "22"
   },
   "main": "index.js",
   "scripts": {

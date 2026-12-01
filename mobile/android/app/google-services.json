@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "810957794446",
+    "project_id": "emanuela-da572",
+    "storage_bucket": "emanuela-da572.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:810957794446:android:7abfbe9976ea5ae377eddf",
+        "android_client_info": {
+          "package_name": "ro.laboratoremanuela.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAaSTlIyTJBwAFr0IreDO9530DD7GPAbw8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
