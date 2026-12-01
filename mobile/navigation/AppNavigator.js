@@ -67,18 +67,38 @@ export default function AppNavigator() {
 
   useEffect(() => {
     const openNotificationTarget = (response) => {
-      const screen = response?.notification?.request?.content?.data?.screen;
-      if (!screen) return;
+      const data = response?.notification?.request?.content?.data || {};
+      const screen = data.screen;
+      if (!screen && !data.productId && !data.categoryId) return;
+
       if (screen === 'Profile') {
         setProfileVisible(true);
         return;
       }
-      const route = screen === 'Offers'
-        ? t('offers')
-        : screen === 'OrderPickup'
-          ? t('orderPickup')
-          : t('menu');
-      navigationRef.current?.navigate(route);
+
+      if (screen === 'Loyalty') {
+        navigationRef.current?.navigate(t('loyalty'));
+        return;
+      }
+
+      if (screen === 'Offers') {
+        navigationRef.current?.navigate(t('offers'), {
+          initialTab: data.tab || 'all',
+          _pushTs: Date.now()
+        });
+        return;
+      }
+
+      if (screen === 'OrderPickup') {
+        navigationRef.current?.navigate(t('orderPickup'));
+        return;
+      }
+
+      navigationRef.current?.navigate(t('menu'), {
+        productId: data.productId || '',
+        categoryId: data.categoryId || '',
+        _pushTs: Date.now()
+      });
     };
 
     const subscription = Notifications.addNotificationResponseReceivedListener(openNotificationTarget);

@@ -14,6 +14,7 @@ export const COLLECTIONS = {
   SITE_CONTENT: "siteContent",
   CANDY_BAR_ITEMS: "candyBarItems",
   NOTIFICATIONS: "notifications",
+  SCHEDULED_PUSHES: "scheduledPushes",
   PUSH_TOKENS: "pushTokens"
 };
 

@@ -68,11 +68,17 @@ const isOfferCurrentlyAvailable = (offer, now = new Date()) => {
   return true;
 };
 
-export default function OffersScreen({ navigation }) {
+export default function OffersScreen({ navigation, route }) {
   const { offers, products, colors, isLoggedIn, requestAuth: openAuth, t, birthdayVoucherActive, seasonalCampaign, user } = useApp();
   const styles = getStyles(colors);
 
-  const [activeTab, setActiveTab] = useState('all');
+  const [activeTab, setActiveTab] = useState(route?.params?.initialTab || 'all');
+
+  useEffect(() => {
+    if (route?.params?.initialTab) {
+      setActiveTab(route.params.initialTab);
+    }
+  }, [route?.params?.initialTab, route?.params?._pushTs]);
   const [candyBarVisible, setCandyBarVisible] = useState(false);
   const [activeModalOffer, setActiveModalOffer] = useState(null);
   const [clockTick, setClockTick] = useState(Date.now());

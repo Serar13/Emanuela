@@ -37,8 +37,26 @@ export default function HomeScreen({ route }) {
   const styles = getStyles(colors);
   const quickMode = Boolean(route?.params?.quickMode);
 
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedCategory, setSelectedCategory] = useState(route?.params?.categoryId || 'all');
   const [cartVisible, setCartVisible] = useState(false);
+
+  // Deep-link from push notification to a specific category or product
+  useEffect(() => {
+    const targetCategoryId = route?.params?.categoryId;
+    const targetProductId = route?.params?.productId;
+    if (targetCategoryId) {
+      setSelectedCategory(targetCategoryId);
+    }
+    if (targetProductId && Array.isArray(products) && products.length > 0) {
+      const found = products.find((p) => p.id === targetProductId);
+      if (found) {
+        if (found.categoryId || found.category) {
+          setSelectedCategory(found.categoryId || found.category);
+        }
+        setInquiryProduct(found);
+      }
+    }
+  }, [route?.params?.categoryId, route?.params?.productId, route?.params?._pushTs, products]);
 
   // AI Inquiry Modal State
   const [aiModalVisible, setAiModalVisible] = useState(false);

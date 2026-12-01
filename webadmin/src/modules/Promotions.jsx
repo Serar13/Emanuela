@@ -1,4 +1,6 @@
+import { useState } from "react";
 import CrudModule from "../components/CrudModule";
+import LastHourRescuePanel from "../components/LastHourRescuePanel";
 import { COLLECTIONS, DISCOUNT_TYPES } from "../services/collections";
 import { useCollection } from "../hooks/useCollection";
 import { Loading, Badge } from "../components/ui";
@@ -15,7 +17,9 @@ const tsToLocal = (ts) => {
 export default function Promotions() {
   const { rows: products, loading: lp } = useCollection(COLLECTIONS.PRODUCTS, { orderByField: "sortOrder" });
   const { rows: categories, loading: lc } = useCollection(COLLECTIONS.CATEGORIES, { orderByField: "sortOrder" });
-  if (lp || lc) return <Loading />;
+  const { rows: promotions, loading: lpr, refresh: refreshPromos } = useCollection(COLLECTIONS.PROMOTIONS);
+  const [viewMode, setViewMode] = useState("last_hour"); // 'last_hour' | 'all'
+  if (lp || lc || lpr) return <Loading />;
 
   return (
     <div className="promotion-workspace">
@@ -23,14 +27,39 @@ export default function Promotions() {
         <div>
           <span className="promotion-kicker">Motor promoțional live</span>
           <h2>Campanii care apar automat în site și aplicație</h2>
-          <p>Configurează coduri, Happy Hour sau loturi de ultimă oră. Intervalele, produsele eligibile, prețurile și stocul sunt citite direct din Firestore.</p>
+          <p>Configurează lotul zilnic „Ultima oră a prăjiturii” pe categorii și bucăți, alertele Happy Hour sau coduri promoționale.</p>
+          <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={`btn ${viewMode === "last_hour" ? "btn-primary" : ""}`}
+              onClick={() => setViewMode("last_hour")}
+            >
+              🍰 Ultima Oră a Prăjiturii (Pe categorii & bucăți)
+            </button>
+            <button
+              type="button"
+              className={`btn ${viewMode === "all" ? "btn-primary" : ""}`}
+              onClick={() => setViewMode("all")}
+            >
+              ⚙️ Toate Promoțiile (Cupon / Happy Hour / Ultima Oră)
+            </button>
+          </div>
         </div>
         <div className="promotion-type-guide">
-          <div><strong>⚡ Happy Hour</strong><span>Reducere automată într-un interval orar.</span></div>
-          <div><strong>🍰 Ultima oră</strong><span>Lot limitat pentru produse cu termen apropiat.</span></div>
+          <div><strong>⚡ Happy Hour</strong><span>Reducere automată + alertă Push cu 15 min înainte.</span></div>
+          <div><strong>🍰 Ultima oră</strong><span>Selectezi prăjiturile și exact câte bucăți ai din fiecare.</span></div>
           <div><strong>🏷️ Cod promo</strong><span>Reducere activată de client în coș.</span></div>
         </div>
       </section>
+
+      {viewMode === "last_hour" ? (
+        <LastHourRescuePanel
+          products={products}
+          categories={categories}
+          promotions={promotions}
+          onSaved={refreshPromos}
+        />
+      ) : (
       <CrudModule
       collectionName={COLLECTIONS.PROMOTIONS}
       title="Promoții"
@@ -57,6 +86,7 @@ export default function Promotions() {
         targetCategoryId: "",
         remainingQuantity: 0,
         productExpiryAt: "",
+        autoPushEnabled: true,
         exclusive: false
       }}
       fields={[
@@ -84,6 +114,7 @@ export default function Promotions() {
         { name: "targetCategoryId", label: "Categorie țintă", type: "select", options: categories.map((c) => ({ value: c.id, label: c.name })) },
         { name: "remainingQuantity", label: "Cantitate promoțională disponibilă", type: "number", help: "Numărul de bucăți rămase. 0 înseamnă epuizat.", showWhen: (v) => v.promotionKind === "last_hour" },
         { name: "productExpiryAt", label: "Termenul lotului", type: "datetime", help: "Data până la care lotul trebuie vândut. Este afișată transparent clientului.", showWhen: (v) => v.promotionKind === "last_hour" },
+        { name: "autoPushEnabled", label: "Alertă Push automată cu 15 min înainte", type: "checkbox", showWhen: (v) => v.promotionKind === "happy_hour" },
         { name: "active", label: "Activă", type: "checkbox" },
         { name: "exclusive", label: "Ofertă exclusivă (VIP)", type: "checkbox" }
       ]}
@@ -115,6 +146,7 @@ export default function Promotions() {
         targetCategoryId: v.targetCategoryId || null,
         remainingQuantity: Math.max(0, Number(v.remainingQuantity) || 0),
         productExpiryAt: v.productExpiryAt ? new Date(v.productExpiryAt) : null,
+        autoPushEnabled: v.autoPushEnabled !== false,
         active: !!v.active,
         exclusive: !!v.exclusive
       })}
@@ -144,6 +176,7 @@ export default function Promotions() {
         { key: "usage", label: "Disponibilitate", render: (r) => r.promotionKind === "last_hour" ? `${Number(r.remainingQuantity) || 0} buc.` : `${Number(r.usedCount) || 0}${Number(r.maxUses) > 0 ? ` / ${r.maxUses}` : " / ∞"}` }
       ]}
       />
+      )}
     </div>
   );
 }

@@ -28,6 +28,53 @@ service cloud.firestore {
         && request.resource.data.get('birthdayVoucherActive', false) == false;
     }
 
+    // ---- Scheduled push campaign validator ----
+    // Collection: scheduledPushes/{id}
+    // Admin-only one-time and recurring push campaigns executed by Cloud Functions.
+    function isValidScheduledPush(data) {
+      return data.keys().hasOnly([
+          'name', 'scheduleType', 'scheduledAt', 'startsAt', 'endsAt',
+          'sendTime', 'daysOfWeek', 'messages', 'title', 'body',
+          'nextMessageIndex', 'totalRuns', 'lastRunDate', 'lastRunAt',
+          'category', 'targetScreen', 'targetTab', 'targetProductId',
+          'targetCategoryId', 'targetCampaignId', 'segmentType',
+          'segmentCity', 'segmentRole', 'inactiveDays',
+          'active', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'name', 'scheduleType', 'messages', 'title', 'body',
+          'active', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.scheduleType in ['once', 'recurring']
+        && (!('scheduledAt' in data) || data.scheduledAt == null || data.scheduledAt is timestamp)
+        && (!('startsAt' in data) || data.startsAt == null || data.startsAt is timestamp)
+        && (!('endsAt' in data) || data.endsAt == null || data.endsAt is timestamp)
+        && (!('sendTime' in data) || (data.sendTime is string && data.sendTime.size() <= 10))
+        && (!('daysOfWeek' in data) || (data.daysOfWeek is list && data.daysOfWeek.size() <= 7))
+        && data.messages is list && data.messages.size() >= 1 && data.messages.size() <= 50
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 200
+        && data.body is string && data.body.size() > 0 && data.body.size() <= 2000
+        && (!('nextMessageIndex' in data) || (data.nextMessageIndex is int && data.nextMessageIndex >= 0))
+        && (!('totalRuns' in data) || (data.totalRuns is int && data.totalRuns >= 0))
+        && (!('lastRunDate' in data) || (data.lastRunDate is string && data.lastRunDate.size() <= 20))
+        && (!('lastRunAt' in data) || data.lastRunAt == null || data.lastRunAt is timestamp)
+        && (!('category' in data) || (data.category is string && data.category.size() <= 60))
+        && (!('targetScreen' in data) || (data.targetScreen is string && data.targetScreen.size() <= 60))
+        && (!('targetTab' in data) || (data.targetTab is string && data.targetTab.size() <= 60))
+        && (!('targetProductId' in data) || (data.targetProductId is string && data.targetProductId.size() <= 128))
+        && (!('targetCategoryId' in data) || (data.targetCategoryId is string && data.targetCategoryId.size() <= 128))
+        && (!('targetCampaignId' in data) || (data.targetCampaignId is string && data.targetCampaignId.size() <= 128))
+        && (!('segmentType' in data) || data.segmentType in ['all', 'city', 'inactive_30d', 'active_customers', 'role', 'user'])
+        && (!('segmentCity' in data) || (data.segmentCity is string && data.segmentCity.size() <= 100))
+        && (!('segmentRole' in data) || (data.segmentRole is string && data.segmentRole.size() <= 60))
+        && (!('inactiveDays' in data) || (data.inactiveDays is number && data.inactiveDays >= 0 && data.inactiveDays <= 3650))
+        && data.active is bool
+        && data.status in ['scheduled', 'paused', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---- Users / loyalty ----
     // Users can read/write their own profile. Admins can read/write any profile.
     // A user may never grant themselves the admin role.
@@ -151,6 +198,14 @@ service cloud.firestore {
             && request.resource.data.target == 'user'
             && request.resource.data.userId is string);
       allow update, delete: if isAdmin();
+    }
+
+    match /scheduledPushes/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && isValidScheduledPush(request.resource.data);
+      allow update: if isAdmin()
+        && isValidScheduledPush(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
     }
 
     // ---- Push device tokens ----
