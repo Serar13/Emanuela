@@ -162,11 +162,17 @@ export default function Campaigns() {
     }
   };
 
-  // Produsele unei campanii apar în catalog doar cât campania e pornită.
-  const syncProducts = async (categoryId, active) => {
+  // Categoria și produsele ei apar împreună doar cât campania este pornită.
+  const syncCampaignVisibility = async (categoryId, active) => {
     if (!categoryId) return;
     const rows = products.filter((p) => p.categoryId === categoryId && p.active !== active);
-    await Promise.all(rows.map((p) => updateDocById(COLLECTIONS.PRODUCTS, p.id, { active })));
+    const category = categories.find((item) => item.id === categoryId);
+    await Promise.all([
+      ...rows.map((p) => updateDocById(COLLECTIONS.PRODUCTS, p.id, { active })),
+      ...(category && category.active !== active
+        ? [updateDocById(COLLECTIONS.CATEGORIES, categoryId, { active })]
+        : [])
+    ]);
   };
 
   const toggleActive = async (next) => {
@@ -176,11 +182,11 @@ export default function Campaigns() {
     try {
       if (next) {
         // Pornești Paștele: scoți din catalog produsele campaniei precedente și le arăți pe ale acesteia.
-        if (activeCategory && activeCategory !== merged.categoryId) await syncProducts(activeCategory, false);
-        await syncProducts(merged.categoryId, true);
+        if (activeCategory && activeCategory !== merged.categoryId) await syncCampaignVisibility(activeCategory, false);
+        await syncCampaignVisibility(merged.categoryId, true);
         setActiveCategory(merged.categoryId);
       } else {
-        await syncProducts(merged.categoryId, false);
+        await syncCampaignVisibility(merged.categoryId, false);
         setActiveCategory(null);
       }
       await saveDocument(COLLECTIONS.SITE_CONTENT, "seasonalCampaign", buildDoc(merged));

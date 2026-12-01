@@ -7,6 +7,8 @@
   "scripts": {
     "seed": "node seed.mjs",
     "seed:rest": "node seed-rest.mjs",
+    "seed:campaigns": "node seed-campaigns.mjs",
+    "seed:campaigns:apply": "node seed-campaigns.mjs --apply",
     "admin:create": "node create-admin.mjs",
     "import:woocommerce": "node import-woocommerce.mjs"
   },
