@@ -81,7 +81,17 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#FFF8F2"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c7e97322-0f14-4d9d-abe9-466123cdce75"
       }
-    }
+    },
+    "owner": "serar13"
   }
 }
