@@ -120,7 +120,12 @@ export default function HomeScreen({ route }) {
     ? selectedPromotionResult
     : automaticPromotion;
   const discountAmount = effectivePromotion.valid ? effectivePromotion.discount : 0;
-  const finalTotal = Math.max(0, cartTotal - discountAmount);
+  const freeDeliveryThreshold = Number(orderSettings.freeDeliveryThreshold) || 250;
+  const configuredDeliveryFee = Number(orderSettings.deliveryFee) || 15;
+  const transportFee = fulfillmentType === 'delivery' && cartTotal < freeDeliveryThreshold
+    ? configuredDeliveryFee
+    : 0;
+  const finalTotal = Math.max(0, cartTotal - discountAmount + transportFee);
 
   const getProductDeal = (product) => findBestPromotion(offers, {
     items: [{ ...product, productId: product.id, quantity: 1 }],
@@ -906,6 +911,14 @@ export default function HomeScreen({ route }) {
                   <View style={styles.totalRow}>
                     <Text style={[styles.totalLabel, { color: '#15803d' }]}>{effectivePromotion.promotion.title || 'Reducere'}:</Text>
                     <Text style={[styles.totalValue, { color: '#15803d', fontSize: 16 }]}>-{discountAmount.toFixed(2)} RON</Text>
+                  </View>
+                )}
+                {fulfillmentType === 'delivery' && (
+                  <View style={styles.totalRow}>
+                    <Text style={styles.totalLabel}>Livrare:</Text>
+                    <Text style={[styles.totalValue, { fontSize: 16 }]}>
+                      {transportFee > 0 ? `${transportFee.toFixed(2)} RON` : 'Gratuită'}
+                    </Text>
                   </View>
                 )}
                 <View style={styles.totalRow}>

@@ -104,7 +104,15 @@ service cloud.firestore {
     // ---- Orders: a user creates their own; staff/kitchen/admin manage all ----
     match /orders/{id} {
       allow read: if isStaff() || (isSignedIn() && resource.data.userId == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.paymentMethod == 'cash_pos'
+        && request.resource.data.paymentStatus == 'pending_on_delivery'
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.items is list
+        && request.resource.data.fulfillmentType in ['pickup', 'delivery'];
       allow update: if isStaff();
       allow delete: if isAdmin();
     }

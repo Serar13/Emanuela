@@ -21,7 +21,9 @@ const GLOBAL_DEFAULTS = {
   facebookUrl: "https://www.facebook.com/laboratoremanuela/",
   instagramUrl: "https://www.instagram.com/laboratoremanuela/",
   appStoreUrl: "https://apps.apple.com/ro/app/laborator-emanuela",
-  playStoreUrl: "https://play.google.com/store/apps/details?id=ro.laboratoremanuela.app"
+  playStoreUrl: "https://play.google.com/store/apps/details?id=ro.laboratoremanuela.app",
+  appStorePublished: false,
+  playStorePublished: false
 };
 
 function useSettings(id, defaults) {
@@ -85,7 +87,19 @@ export default function SiteContent() {
         <Text model={global} name="facebookUrl" label="Facebook" wide />
         <Text model={global} name="instagramUrl" label="Instagram" wide />
         <Text model={global} name="appStoreUrl" label="App Store" wide />
+        <SettingField label="Publicare App Store" wide help="Activează numai după ce pagina aplicației este publică și linkul a fost verificat.">
+          <label className="checkbox-row">
+            <input type="checkbox" checked={Boolean(global.values.appStorePublished)} onChange={(event) => global.set("appStorePublished", event.target.checked)} />
+            Afișează butonul activ App Store pe site
+          </label>
+        </SettingField>
         <Text model={global} name="playStoreUrl" label="Google Play" wide />
+        <SettingField label="Publicare Google Play" wide help="Activează numai după ce pagina aplicației este publică și linkul a fost verificat.">
+          <label className="checkbox-row">
+            <input type="checkbox" checked={Boolean(global.values.playStorePublished)} onChange={(event) => global.set("playStorePublished", event.target.checked)} />
+            Afișează butonul activ Google Play pe site
+          </label>
+        </SettingField>
       </SettingsCard>
     </div>
   );

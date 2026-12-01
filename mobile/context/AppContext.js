@@ -6,10 +6,7 @@ import {
   createUserWithEmailAndPassword, 
   signOut, 
   onAuthStateChanged,
-  sendPasswordResetEmail,
-  GoogleAuthProvider,
-  FacebookAuthProvider,
-  OAuthProvider
+  sendPasswordResetEmail
 } from 'firebase/auth';
 import {
   doc,
@@ -24,7 +21,6 @@ import {
   where,
   serverTimestamp
 } from 'firebase/firestore';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLLECTIONS } from '../services/collections';
 import {
   getActiveProducts,
@@ -782,91 +778,6 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  const getOrCreateSocialCredentials = async (providerName) => {
-    try {
-      const emailKey = `emanuela_auth_${providerName}_email`;
-      const passKey = `emanuela_auth_${providerName}_pass`;
-      
-      let email = await AsyncStorage.getItem(emailKey);
-      let password = await AsyncStorage.getItem(passKey);
-      
-      if (!email || !password) {
-        const randomId = Math.floor(100000 + Math.random() * 900000);
-        email = `${providerName}.user.${randomId}@laboratoremanuela.ro`;
-        password = `PassSocial${randomId}!`;
-        
-        await AsyncStorage.setItem(emailKey, email);
-        await AsyncStorage.setItem(passKey, password);
-      }
-      
-      return { email, password };
-    } catch (err) {
-      console.error("AsyncStorage error generating credentials:", err);
-      const randomId = Math.floor(100000 + Math.random() * 900000);
-      return {
-        email: `${providerName}.user.fallback.${randomId}@laboratoremanuela.ro`,
-        password: `PassSocialFallback${randomId}!`
-      };
-    }
-  };
-
-  const loginWithGoogle = async () => {
-    try {
-      const { email, password } = await getOrCreateSocialCredentials('google');
-      try {
-        await signInWithEmailAndPassword(auth, email, password);
-      } catch (err) {
-        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
-          await createUserWithEmailAndPassword(auth, email, password);
-        } else {
-          throw err;
-        }
-      }
-      return true;
-    } catch (err) {
-      Alert.alert(t('error'), getFriendlyError(err.code || err.message));
-      return false;
-    }
-  };
-
-  const loginWithFacebook = async () => {
-    try {
-      const { email, password } = await getOrCreateSocialCredentials('facebook');
-      try {
-        await signInWithEmailAndPassword(auth, email, password);
-      } catch (err) {
-        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
-          await createUserWithEmailAndPassword(auth, email, password);
-        } else {
-          throw err;
-        }
-      }
-      return true;
-    } catch (err) {
-      Alert.alert(t('error'), getFriendlyError(err.code || err.message));
-      return false;
-    }
-  };
-
-  const loginWithApple = async () => {
-    try {
-      const { email, password } = await getOrCreateSocialCredentials('apple');
-      try {
-        await signInWithEmailAndPassword(auth, email, password);
-      } catch (err) {
-        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
-          await createUserWithEmailAndPassword(auth, email, password);
-        } else {
-          throw err;
-        }
-      }
-      return true;
-    } catch (err) {
-      Alert.alert(t('error'), getFriendlyError(err.code || err.message));
-      return false;
-    }
-  };
-
   const register = async (name, email, phone, password) => {
     if (!name || !email || !phone || !password) {
       Alert.alert(t('error'), t('pleaseFillFields'));
@@ -1208,9 +1119,6 @@ export const AppProvider = ({ children }) => {
       requestAuth,
       login,
       resetPassword,
-      loginWithGoogle,
-      loginWithFacebook,
-      loginWithApple,
       register,
       logout,
       updateProfile,

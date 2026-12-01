@@ -80,13 +80,7 @@ export default function CartSidebar() {
     return selectedStore?.id || availableLocations[0]?.id || 'targu-mures-unirii';
   });
 
-  const [paymentMethod, setPaymentMethod] = useState('card_stripe'); // 'card_stripe' or 'cash_pos'
-  const [cardData, setCardData] = useState({
-    number: '',
-    expiry: '',
-    cvc: '',
-    name: ''
-  });
+  const [paymentMethod, setPaymentMethod] = useState('cash_pos');
 
   const [formData, setFormData] = useState({ 
     name: '', 
@@ -151,7 +145,9 @@ export default function CartSidebar() {
 
   const selectedPickupLocation = availableLocations.find(l => l.id === pickupLocationId) || availableLocations[0];
   const deliveryAvailability = getDeliveryAvailability(orderSettings);
-  const transportFee = deliveryType === 'delivery' ? (cartTotal >= 100 ? 0 : 9.99) : 0;
+  const freeDeliveryThreshold = Number(orderSettings.freeDeliveryThreshold) || 250;
+  const deliveryFee = Number(orderSettings.deliveryFee) || 15;
+  const transportFee = deliveryType === 'delivery' && cartTotal < freeDeliveryThreshold ? deliveryFee : 0;
   const automaticPromotion = findBestPromotion(promotions, promoOptions);
   const selectedResult = selectedPromotion ? evaluatePromotion(selectedPromotion, promoOptions) : null;
   const effectivePromotion = selectedResult?.valid && (!automaticPromotion.valid || selectedResult.discount >= automaticPromotion.discount)
@@ -180,26 +176,6 @@ export default function CartSidebar() {
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleCardNumberChange = (e) => {
-    let val = e.target.value.replace(/\D/g, '').slice(0, 16);
-    // Format in blocks of 4
-    val = val.replace(/(\d{4})(?=\d)/g, '$1 ');
-    setCardData(prev => ({ ...prev, number: val }));
-  };
-
-  const handleCardExpiryChange = (e) => {
-    let val = e.target.value.replace(/\D/g, '').slice(0, 4);
-    if (val.length >= 2) {
-      val = val.slice(0, 2) + '/' + val.slice(2);
-    }
-    setCardData(prev => ({ ...prev, expiry: val }));
-  };
-
-  const handleCardCvcChange = (e) => {
-    const val = e.target.value.replace(/\D/g, '').slice(0, 4);
-    setCardData(prev => ({ ...prev, cvc: val }));
   };
 
   const handleSubmit = async (e) => {
@@ -236,31 +212,9 @@ export default function CartSidebar() {
       return;
     }
 
-    // Card Stripe validation
-    if (paymentMethod === 'card_stripe') {
-      const cleanNum = cardData.number.replace(/\D/g, '');
-      if (cleanNum.length < 15) {
-        setSubmitError('Te rugăm să introduci un număr valid de card (16 cifre).');
-        return;
-      }
-      if (!cardData.expiry || cardData.expiry.length < 5) {
-        setSubmitError('Te rugăm să introduci data expirării cardului (LL/AA).');
-        return;
-      }
-      if (!cardData.cvc || cardData.cvc.length < 3) {
-        setSubmitError('Te rugăm să introduci codul de securitate CVC (3 cifre).');
-        return;
-      }
-    }
-
     setSubmitting(true);
 
     try {
-      // Simulate real Stripe payment authorization
-      if (paymentMethod === 'card_stripe') {
-        await new Promise(r => setTimeout(r, 800));
-      }
-
       const items = cart.map(item => ({
         productId: item.product.id,
         name: item.product.name,
@@ -293,7 +247,7 @@ export default function CartSidebar() {
         } : {}),
         address: deliveryType === 'delivery' ? formData.address.trim() : '',
         paymentMethod,
-        paymentStatus: paymentMethod === 'card_stripe' ? 'paid_stripe' : 'pending_on_delivery',
+        paymentStatus: 'pending_on_delivery',
         items,
         pickupAt: deliveryType === 'pickup' ? pickupAt : null,
         subtotal: cartTotal,
@@ -665,15 +619,16 @@ export default function CartSidebar() {
                       <div className="payment-toggle-grid">
                         <button
                           type="button"
-                          className={`payment-choice-btn ${paymentMethod === 'card_stripe' ? 'active' : ''}`}
-                          onClick={() => setPaymentMethod('card_stripe')}
+                          className="payment-choice-btn payment-choice-disabled"
+                          disabled
+                          aria-disabled="true"
                         >
                           <div className="choice-header">
                             <span className="choice-icon">💳</span>
-                            <span className="choice-title">{t('paymentCardStripe') || 'Card online (Stripe)'}</span>
+                            <span className="choice-title">Card online</span>
                           </div>
                           <span className="choice-sub">
-                            {t('paymentCardStripeSub') || 'Visa, Mastercard, Apple Pay, Google Pay'}
+                            În curând, printr-o pagină de plată securizată
                           </span>
                         </button>
 
@@ -692,66 +647,6 @@ export default function CartSidebar() {
                         </button>
                       </div>
 
-                      {/* Stripe Card Input Form */}
-                      {paymentMethod === 'card_stripe' && (
-                        <div className="stripe-card-form-box">
-                          <div className="stripe-brand-header">
-                            <span className="stripe-badge-text">STRIPE SECURE CHECKOUT</span>
-                            <div className="card-icons-row">
-                              <span className="card-logo-pill">VISA</span>
-                              <span className="card-logo-pill">MC</span>
-                              <span className="card-logo-pill">APPLE PAY</span>
-                            </div>
-                          </div>
-
-                          <div className="form-group" style={{ marginTop: '8px' }}>
-                            <label htmlFor="card-number">{t('paymentCardNumber') || 'Număr card'}</label>
-                            <input
-                              type="text"
-                              id="card-number"
-                              name="cardNumber"
-                              value={cardData.number}
-                              onChange={handleCardNumberChange}
-                              placeholder="4242 •••• •••• 4242"
-                              maxLength={19}
-                              required={paymentMethod === 'card_stripe'}
-                            />
-                          </div>
-
-                          <div className="stripe-split-row">
-                            <div className="form-group" style={{ flex: 1 }}>
-                              <label htmlFor="card-expiry">{t('paymentCardExpiry') || 'LL / AA'}</label>
-                              <input
-                                type="text"
-                                id="card-expiry"
-                                name="cardExpiry"
-                                value={cardData.expiry}
-                                onChange={handleCardExpiryChange}
-                                placeholder="12/28"
-                                maxLength={5}
-                                required={paymentMethod === 'card_stripe'}
-                              />
-                            </div>
-                            <div className="form-group" style={{ flex: 1 }}>
-                              <label htmlFor="card-cvc">{t('paymentCardCvc') || 'CVC'}</label>
-                              <input
-                                type="password"
-                                id="card-cvc"
-                                name="cardCvc"
-                                value={cardData.cvc}
-                                onChange={handleCardCvcChange}
-                                placeholder="•••"
-                                maxLength={4}
-                                required={paymentMethod === 'card_stripe'}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="stripe-security-notice">
-                            🔒 {t('paymentStripeSecure') || 'Plată 100% securizată prin Stripe • Criptare SSL 256-bit'}
-                          </div>
-                        </div>
-                      )}
                     </div>
 
                     {/* Summary math */}

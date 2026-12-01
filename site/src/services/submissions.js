@@ -46,8 +46,10 @@ export async function createOrder(data) {
     total: typeof data.total === 'number' ? data.total : 0,
     deliveryType: data.deliveryType || 'delivery',
     fulfillmentType: data.deliveryType || 'delivery',
-    paymentMethod: data.paymentMethod || 'cash_pos',
-    paymentStatus: data.paymentStatus || (data.paymentMethod === 'card_stripe' ? 'paid_stripe' : 'pending_on_delivery'),
+    paymentMethod: 'cash_pos',
+    // Clientul nu poate confirma singur o plată. Un procesator real va actualiza
+    // acest câmp numai din backend, după confirmarea webhook-ului.
+    paymentStatus: 'pending_on_delivery',
     status: 'pending',
     ...(data.address !== undefined ? { address: data.address } : {}),
     ...(data.pickupLocation !== undefined ? { pickupLocation: data.pickupLocation } : {}),

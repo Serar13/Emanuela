@@ -3,8 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import './MobileAppPrompt.css';
 
-const APP_STORE_URL = 'https://apps.apple.com/ro/app/laborator-emanuela';
-const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=ro.laboratoremanuela.app';
+const APK_URL = '/downloads/laborator-emanuela.apk';
 const DISMISS_COOLDOWN_MS = 1000 * 60 * 60 * 24 * 3;
 const DOWNLOAD_COOLDOWN_MS = 1000 * 60 * 60 * 24 * 14;
 
@@ -33,9 +32,6 @@ export default function MobileAppPrompt() {
   const [eligible, setEligible] = useState(false);
 
   const platform = useMemo(() => getPlatform(), []);
-  const primaryHref = platform === 'android' ? PLAY_STORE_URL : APP_STORE_URL;
-  const secondaryHref = platform === 'android' ? APP_STORE_URL : PLAY_STORE_URL;
-  const primaryLabel = platform === 'android' ? t('mobilePromptPrimaryAndroid') : t('mobilePromptPrimaryIos');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -54,6 +50,7 @@ export default function MobileAppPrompt() {
 
     const canShow =
       isMobileViewport() &&
+      platform === 'android' &&
       !isStandaloneDisplay() &&
       !sessionShown &&
       pageViews >= 2 &&
@@ -61,7 +58,7 @@ export default function MobileAppPrompt() {
       location.pathname !== '/profil';
 
     setEligible(canShow);
-  }, [location.pathname]);
+  }, [location.pathname, platform]);
 
   useEffect(() => {
     if (!eligible) {
@@ -108,22 +105,12 @@ export default function MobileAppPrompt() {
 
       <div className="mobile-app-prompt-actions">
         <a
-          href={primaryHref}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={APK_URL}
+          download="laborator-emanuela.apk"
           className="mobile-app-prompt-primary"
           onClick={handleDownload}
         >
-          {primaryLabel}
-        </a>
-        <a
-          href={secondaryHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mobile-app-prompt-secondary"
-          onClick={handleDownload}
-        >
-          {t('mobilePromptSecondary')}
+          Descarcă APK Android
         </a>
       </div>
     </div>

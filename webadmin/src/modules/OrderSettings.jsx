@@ -9,6 +9,8 @@ const DEFAULTS = {
   deliveryEnabled: true,
   deliveryCutoffTime: "12:00",
   deliveryTimezone: "Europe/Bucharest",
+  deliveryFee: 15,
+  freeDeliveryThreshold: 250,
   deliveryClosedMessage: closedMessageFor("12:00")
 };
 
@@ -119,6 +121,26 @@ export default function OrderSettings() {
             rows="3"
             value={values.deliveryClosedMessage}
             onChange={(event) => set("deliveryClosedMessage", event.target.value)}
+          />
+        </SettingField>
+
+        <SettingField label="Taxă de livrare (RON)" help="Se aplică sub pragul de livrare gratuită.">
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={values.deliveryFee}
+            onChange={(event) => set("deliveryFee", Number(event.target.value) || 0)}
+          />
+        </SettingField>
+
+        <SettingField label="Livrare gratuită de la (RON)" help="Pragul este folosit identic pe site și în aplicație.">
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={values.freeDeliveryThreshold}
+            onChange={(event) => set("freeDeliveryThreshold", Number(event.target.value) || 0)}
           />
         </SettingField>
       </SettingsCard>

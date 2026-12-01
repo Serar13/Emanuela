@@ -234,6 +234,18 @@
   box-shadow: 0 6px 15px rgba(196, 161, 120, 0.15);
 }
 
+.app-badge-disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+
+.app-badge-disabled:hover {
+  background-color: #1b1713;
+  border-color: rgba(196, 161, 120, 0.2);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+  transform: none;
+}
+
 .app-badge-icon {
   width: 22px;
   height: 22px;

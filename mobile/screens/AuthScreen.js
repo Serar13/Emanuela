@@ -19,9 +19,6 @@ export default function AuthScreen({ reason, onClose }) {
     login, 
     register, 
     resetPassword,
-    loginWithGoogle,
-    loginWithFacebook,
-    loginWithApple,
     loginAsGuest, 
     t 
   } = useApp();
@@ -56,33 +53,6 @@ export default function AuthScreen({ reason, onClose }) {
 
     setLoading(false);
     if (successResult && activeTab !== 'forgot' && onClose) {
-      onClose();
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setLoading(true);
-    const successResult = await loginWithGoogle();
-    setLoading(false);
-    if (successResult && onClose) {
-      onClose();
-    }
-  };
-
-  const handleFacebookLogin = async () => {
-    setLoading(true);
-    const successResult = await loginWithFacebook();
-    setLoading(false);
-    if (successResult && onClose) {
-      onClose();
-    }
-  };
-
-  const handleAppleLogin = async () => {
-    setLoading(true);
-    const successResult = await loginWithApple();
-    setLoading(false);
-    if (successResult && onClose) {
       onClose();
     }
   };
@@ -282,45 +252,6 @@ export default function AuthScreen({ reason, onClose }) {
             </TouchableOpacity>
           )}
 
-          {/* Social Logins - only when not in forgot password mode */}
-          {activeTab !== 'forgot' && (
-            <View style={styles.socialContainer}>
-              <View style={styles.dividerContainer}>
-                <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-                <Text style={[styles.dividerText, { color: colors.textMuted }]}>sau conectează-te cu</Text>
-                <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-              </View>
-
-              <View style={styles.socialButtonsRow}>
-                <TouchableOpacity 
-                  style={[styles.socialBtn, { backgroundColor: colors.inputBg, borderColor: colors.border }]} 
-                  onPress={handleGoogleLogin}
-                  disabled={loading}
-                >
-                  <Ionicons name="logo-google" size={18} color="#EA4335" />
-                  <Text style={[styles.socialBtnText, { color: colors.text }]}>Google</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={[styles.socialBtn, { backgroundColor: colors.inputBg, borderColor: colors.border }]} 
-                  onPress={handleFacebookLogin}
-                  disabled={loading}
-                >
-                  <Ionicons name="logo-facebook" size={18} color="#1877F2" />
-                  <Text style={[styles.socialBtnText, { color: colors.text }]}>Facebook</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  style={[styles.socialBtn, { backgroundColor: colors.inputBg, borderColor: colors.border }]} 
-                  onPress={handleAppleLogin}
-                  disabled={loading}
-                >
-                  <Ionicons name="logo-apple" size={18} color={colors.text} />
-                  <Text style={[styles.socialBtnText, { color: colors.text }]}>Apple</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -493,44 +424,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 16,
     width: '100%',
-  },
-  socialContainer: {
-    marginTop: 24,
-    width: '100%',
-  },
-  dividerContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-  },
-  dividerText: {
-    paddingHorizontal: 12,
-    fontSize: 11,
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  socialButtonsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  socialBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  socialBtnText: {
-    fontSize: 12,
-    fontWeight: 'bold',
   },
 });

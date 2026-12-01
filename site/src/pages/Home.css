@@ -400,7 +400,13 @@
 }
 .em-pill-upcoming {
   cursor: default;
-  opacity: 0.88;
+  opacity: 0.68;
+}
+.em-pill-upcoming:hover {
+  transform: none;
+  border-color: rgba(233, 45, 121, 0.28);
+  box-shadow: 0 8px 20px rgba(21, 10, 17, 0.16);
+  background: linear-gradient(135deg, #2b1720 0%, #150a11 100%);
 }
 .em-download-pill:hover { 
   transform: translateY(-3px); 

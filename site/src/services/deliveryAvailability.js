@@ -2,6 +2,8 @@ export const DEFAULT_ORDER_SETTINGS = {
   deliveryEnabled: true,
   deliveryCutoffTime: '12:00',
   deliveryTimezone: 'Europe/Bucharest',
+  deliveryFee: 15,
+  freeDeliveryThreshold: 250,
   deliveryClosedMessage: 'Comenzile cu livrare la domiciliu se preiau zilnic până la ora 12:00. Poți comanda în continuare cu ridicare din locație.'
 };
 
