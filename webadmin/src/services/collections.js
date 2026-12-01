@@ -18,7 +18,7 @@ export const COLLECTIONS = {
 };
 
 // Allowed status enums (kept here so UI dropdowns never drift from the schema).
-export const ORDER_STATUSES = ["pending", "preparing", "ready", "delivered", "cancelled"];
+export const ORDER_STATUSES = ["pending", "preparing", "ready", "completed", "delivered", "cancelled"];
 export const RESERVATION_STATUSES = ["pending", "confirmed", "cancelled"];
 export const OFFER_REQUEST_STATUSES = ["new", "contacted", "quoted", "accepted", "rejected"];
 export const DISCOUNT_TYPES = ["percent", "fixed"];

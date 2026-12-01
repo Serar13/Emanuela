@@ -7,22 +7,54 @@ import {
   ScrollView,
   FlatList,
   ActivityIndicator,
-  Alert
+  Alert,
+  TextInput
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { CameraView, useCameraPermissions } from 'expo-camera';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
+import { parsePickupQrPayload } from '../services/orderVerification';
+import { sendAdminPush } from '../services/notificationService';
+import { GoldenTicketStaffPanel, isGoldenTicketOn } from '../components/GoldenTicket';
 
-export default function StaffPortalScreen({ onClose }) {
-  const { colors, user, userRole, isAdmin, isKitchen, isStaff, updateOrderStatus, setUserRole, products } = useApp();
+// Adresa de livrare: aplicația o salvează ca obiect {city, address, notes}; comenzile vechi o aveau text.
+const formatDeliveryAddress = (order) => {
+  const a = order.deliveryAddress;
+  if (a && typeof a === 'object') {
+    return [a.address, a.city].filter(Boolean).join(', ') + (a.notes ? ` (${a.notes})` : '');
+  }
+  return (typeof a === 'string' && a) || order.address || 'Adresă la telefon';
+};
 
-  const [activeTab, setActiveTab] = useState(isKitchen ? 'orders' : 'orders'); // 'orders' | 'tables' | 'stock'
+export default function StaffPortalScreen({ onClose, onViewCustomer }) {
+  const { colors, user, userRole, isAdmin, updateOrderStatus, products, logout, seasonalCampaign } = useApp();
+  const insets = useSafeAreaInsets();
+
+  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'stock'
   const [orderFilter, setOrderFilter] = useState('all'); // 'all' | 'pending' | 'preparing' | 'ready' | 'completed'
   const [orders, setOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [roleModalVisible, setRoleModalVisible] = useState(false);
+  const [operatingMode, setOperatingMode] = useState(userRole === 'admin' ? 'admin' : userRole);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [manualCode, setManualCode] = useState('');
+  const [verifiedOrder, setVerifiedOrder] = useState(null);
+  const [verificationMethod, setVerificationMethod] = useState(null);
+  const [verificationError, setVerificationError] = useState('');
+  const [scannerLocked, setScannerLocked] = useState(false);
+  const [pushTitle, setPushTitle] = useState('');
+  const [pushBody, setPushBody] = useState('');
+  const [pushTarget, setPushTarget] = useState('Offers');
+  const [sendingPush, setSendingPush] = useState(false);
+  const [pushFeedback, setPushFeedback] = useState('');
+
+  useEffect(() => {
+    if (userRole !== 'admin') setOperatingMode(userRole);
+  }, [userRole]);
 
   // Subscribe to real-time orders from Firestore
   useEffect(() => {
@@ -70,6 +102,101 @@ export default function StaffPortalScreen({ onClose }) {
     );
   };
 
+  const verifyPickupReference = (value, method = 'manual') => {
+    const normalized = String(value || '').trim();
+    const parsed = parsePickupQrPayload(normalized);
+    const order = parsed
+      ? orders.find((item) => item.id === parsed.orderId && item.verificationToken === parsed.verificationToken)
+      : orders.find((item) => String(item.pickupCode || '') === normalized.replace(/\D/g, ''));
+
+    if (!order) {
+      setVerifiedOrder(null);
+      setVerificationError('Cod invalid sau comandă inexistentă. Verifică bonul și încearcă din nou.');
+      setScannerLocked(false);
+      return;
+    }
+
+    setVerificationError('');
+    setVerifiedOrder(order);
+    setVerificationMethod(parsed ? 'qr' : method);
+    setManualCode(String(order.pickupCode || ''));
+    setScannerLocked(true);
+  };
+
+  const resetVerification = () => {
+    setVerifiedOrder(null);
+    setVerificationMethod(null);
+    setVerificationError('');
+    setManualCode('');
+    setScannerLocked(false);
+  };
+
+  const completeVerifiedHandoff = () => {
+    if (!verifiedOrder) return;
+    const isPrepaid = ['paid', 'paid_stripe', 'paid_online'].includes(verifiedOrder.paymentStatus);
+    const paymentMessage = isPrepaid
+      ? 'Plata online este înregistrată. Confirmi că ai predat comanda clientului?'
+      : 'Comanda nu apare plătită online. Confirmă încasarea la POS/numerar înainte de predare.';
+
+    Alert.alert('Confirmă predarea', paymentMessage, [
+      { text: 'Înapoi', style: 'cancel' },
+      {
+        text: isPrepaid ? 'Confirmă predarea' : 'Am încasat și predau',
+        onPress: async () => {
+          setUpdatingOrderId(verifiedOrder.id);
+          try {
+            await updateDoc(doc(db, 'orders', verifiedOrder.id), {
+              status: 'completed',
+              paymentStatus: isPrepaid ? verifiedOrder.paymentStatus : 'paid_at_pickup',
+              completedAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              handoff: {
+                verifiedBy: user?.uid || null,
+                verifiedByName: user?.name || user?.email || 'Worker Emanuela',
+                method: verificationMethod || 'manual',
+                pickupCode: verifiedOrder.pickupCode || '',
+                verifiedAt: new Date().toISOString()
+              }
+            });
+            Alert.alert('Predare confirmată', `Comanda #${verifiedOrder.id.slice(0, 8)} a fost finalizată.`);
+            resetVerification();
+          } catch (error) {
+            console.error('Order handoff failed:', error);
+            Alert.alert('Eroare', 'Predarea nu a putut fi salvată. Nu preda comanda până nu reîncerci.');
+          } finally {
+            setUpdatingOrderId(null);
+          }
+        }
+      }
+    ]);
+  };
+
+  const handleSendPush = async () => {
+    if (!pushTitle.trim() || !pushBody.trim()) {
+      setPushFeedback('Completează titlul și mesajul.');
+      return;
+    }
+    setSendingPush(true);
+    setPushFeedback('');
+    try {
+      const result = await sendAdminPush({
+        title: pushTitle,
+        body: pushBody,
+        targetScreen: pushTarget,
+        category: 'mobile_admin',
+        sentBy: user?.email || user?.name || 'Mobile admin'
+      });
+      setPushFeedback(`Notificare înregistrată pentru ${result.recipientsCount} dispozitive.`);
+      setPushTitle('');
+      setPushBody('');
+    } catch (error) {
+      console.error('Mobile push failed:', error);
+      setPushFeedback(`Trimiterea a eșuat: ${error.message}`);
+    } finally {
+      setSendingPush(false);
+    }
+  };
+
   const handleToggleProductStock = async (productId, currentAvailability) => {
     try {
       const newAvail = currentAvailability === 'available' ? 'out_of_stock' : 'available';
@@ -83,15 +210,23 @@ export default function StaffPortalScreen({ onClose }) {
     }
   };
 
-  const handleChangeMyRole = async (newRole) => {
-    if (!user?.uid) return;
-    try {
-      await setUserRole(user.uid, newRole);
+  const handleChangeOperatingMode = (newMode) => {
+    if (newMode === 'customer') {
       setRoleModalVisible(false);
-      Alert.alert('Rol Actualizat', `Ai comutat pe rolul: ${newRole}`);
-    } catch {
-      Alert.alert('Eroare', 'Nu am putut schimba rolul.');
+      if (onViewCustomer) onViewCustomer();
+      else onClose?.();
+      return;
     }
+    setOperatingMode(newMode);
+    setRoleModalVisible(false);
+    setActiveTab(newMode === 'admin' ? 'orders' : newMode === 'kitchen' ? 'orders' : 'scan');
+  };
+
+  const handleLogout = () => {
+    Alert.alert('Deconectare', 'Sigur vrei să ieși din contul de lucru?', [
+      { text: 'Rămân conectat', style: 'cancel' },
+      { text: 'Deconectare', style: 'destructive', onPress: logout }
+    ]);
   };
 
   const getStatusBadge = (status) => {
@@ -137,7 +272,11 @@ export default function StaffPortalScreen({ onClose }) {
       <View style={[styles.header, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
         <View style={styles.headerLeft}>
           <View style={styles.roleBadgeContainer}>
-            <Text style={styles.roleBadgeText}>{getRoleLabel(userRole)}</Text>
+            <Text style={styles.roleBadgeText}>
+              {isAdmin && operatingMode !== 'admin'
+                ? `👑 Admin · ${getRoleLabel(operatingMode)}`
+                : getRoleLabel(userRole)}
+            </Text>
           </View>
           <Text style={[styles.headerSubtitle, { color: colors.textMuted }]}>
             Panou Operațional Emanuela
@@ -145,45 +284,64 @@ export default function StaffPortalScreen({ onClose }) {
         </View>
 
         <View style={styles.headerRight}>
-          <TouchableOpacity 
-            style={[styles.switchRoleBtn, { borderColor: colors.border }]}
-            onPress={() => setRoleModalVisible(!roleModalVisible)}
-          >
-            <Ionicons name="swap-horizontal" size={16} color={colors.gold} />
-            <Text style={[styles.switchRoleText, { color: colors.gold }]}>Rol</Text>
-          </TouchableOpacity>
+          {onViewCustomer && (
+            <TouchableOpacity
+              style={[styles.customerPreviewBtn, { borderColor: colors.border }]}
+              onPress={onViewCustomer}
+            >
+              <Ionicons name="eye-outline" size={16} color={colors.gold} />
+              <Text style={[styles.switchRoleText, { color: colors.gold }]}>Client</Text>
+            </TouchableOpacity>
+          )}
+
+          {isAdmin && (
+            <TouchableOpacity
+              style={[styles.switchRoleBtn, { borderColor: colors.border }]}
+              onPress={() => setRoleModalVisible(!roleModalVisible)}
+            >
+              <Ionicons name="swap-horizontal" size={16} color={colors.gold} />
+              <Text style={[styles.switchRoleText, { color: colors.gold }]}>Mod</Text>
+            </TouchableOpacity>
+          )}
 
           {onClose && (
             <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
               <Ionicons name="close" size={24} color={colors.text} />
             </TouchableOpacity>
           )}
+
+          {!onClose && (
+            <TouchableOpacity style={styles.logoutIconBtn} onPress={handleLogout} accessibilityLabel="Deconectare">
+              <Ionicons name="log-out-outline" size={21} color="#c2415b" />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
 
       {/* Role Switcher Drawer (if active) */}
-      {roleModalVisible && (
+      {isAdmin && roleModalVisible && (
         <View style={[styles.roleSwitchCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
-          <Text style={[styles.roleSwitchTitle, { color: colors.text }]}>Comută rolul de lucru:</Text>
+          <Text style={[styles.roleSwitchTitle, { color: colors.text }]}>Alege interfața de lucru</Text>
+          <Text style={[styles.roleSwitchHint, { color: colors.textMuted }]}>Rolul contului rămâne Administrator. Poți reveni oricând aici.</Text>
           <View style={styles.roleButtonsRow}>
             {[
               { id: 'admin', label: '👑 Admin' },
               { id: 'kitchen', label: '👩‍🍳 Bucătar' },
               { id: 'staff', label: '🍽️ Staff' },
               { id: 'delivery', label: '🛵 Curier' },
-              { id: 'customer', label: '👤 Client' }
+              { id: 'customer', label: '👤 Vezi ca client' }
             ].map(r => (
               <TouchableOpacity
                 key={r.id}
                 style={[
                   styles.roleChoiceBtn,
-                  userRole === r.id && { backgroundColor: colors.gold, borderColor: colors.gold }
+                  operatingMode === r.id && { backgroundColor: colors.gold, borderColor: colors.gold }
                 ]}
-                onPress={() => handleChangeMyRole(r.id)}
+                onPress={() => handleChangeOperatingMode(r.id)}
               >
                 <Text style={[
                   styles.roleChoiceText,
-                  { color: userRole === r.id ? '#fff' : colors.text }
+                  { color: operatingMode === r.id ? '#fff' : colors.text }
                 ]}>
                   {r.label}
                 </Text>
@@ -192,43 +350,6 @@ export default function StaffPortalScreen({ onClose }) {
           </View>
         </View>
       )}
-
-      {/* Main Tabs */}
-      <View style={[styles.tabBar, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
-        <TouchableOpacity
-          style={[styles.tabBtn, activeTab === 'orders' && styles.tabBtnActive]}
-          onPress={() => setActiveTab('orders')}
-        >
-          <Ionicons 
-            name="restaurant" 
-            size={18} 
-            color={activeTab === 'orders' ? colors.gold : colors.textMuted} 
-          />
-          <Text style={[
-            styles.tabBtnText, 
-            { color: activeTab === 'orders' ? colors.gold : colors.textMuted }
-          ]}>
-            Comenzi ({orders.filter(o => o.status === 'pending' || o.status === 'preparing').length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabBtn, activeTab === 'stock' && styles.tabBtnActive]}
-          onPress={() => setActiveTab('stock')}
-        >
-          <Ionicons 
-            name="cube" 
-            size={18} 
-            color={activeTab === 'stock' ? colors.gold : colors.textMuted} 
-          />
-          <Text style={[
-            styles.tabBtnText, 
-            { color: activeTab === 'stock' ? colors.gold : colors.textMuted }
-          ]}>
-            Vitrină & Stoc
-          </Text>
-        </TouchableOpacity>
-      </View>
 
       {/* Tab 1: Orders (KDS) */}
       {activeTab === 'orders' && (
@@ -288,7 +409,7 @@ export default function StaffPortalScreen({ onClose }) {
                   <View style={[styles.orderCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
                     {/* Header */}
                     <View style={styles.orderCardHeader}>
-                      <View>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
                         <Text style={[styles.orderCardId, { color: colors.text }]}>#{item.id.slice(0, 8)}</Text>
                         <Text style={[styles.orderClientText, { color: colors.textMuted }]}>
                           Client: <Text style={{ fontWeight: 'bold', color: colors.text }}>{item.customerName || 'Anonim'}</Text>
@@ -306,11 +427,36 @@ export default function StaffPortalScreen({ onClose }) {
                       <Ionicons name={isDelivery ? "car-outline" : "storefront-outline"} size={16} color={colors.gold} />
                       <Text style={[styles.fulfillmentText, { color: colors.text }]}>
                         {isDelivery 
-                          ? `Livrare: ${item.address || 'Adresă la telefon'}`
+                          ? `Livrare: ${formatDeliveryAddress(item)}`
                           : `Ridicare din: ${item.pickupLocation?.name || item.locationName || 'Laborator Emanuela'}`
                         }
                       </Text>
                     </View>
+                    {item.scheduledPickupDate ? (
+                      <View style={styles.fulfillmentRow}>
+                        <Ionicons name="calendar" size={16} color="#1F5C4A" />
+                        <Text style={[styles.fulfillmentText, { color: '#1F5C4A', fontWeight: '800' }]}>
+                          Comandă programată · {item.pickupAt}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {item.isGiftSurprise && item.giftDetails ? (
+                      <View style={[styles.fulfillmentRow, { alignItems: 'flex-start' }]}>
+                        <Ionicons name="gift" size={16} color="#E92D79" />
+                        <Text style={[styles.fulfillmentText, { color: colors.text }]}>
+                          Cadou pentru {item.giftDetails.recipientName}
+                          {item.giftDetails.recipientPhone ? ` · ${item.giftDetails.recipientPhone}` : ''}
+                          {item.giftDetails.cardMessage ? `\nFelicitare: „${item.giftDetails.cardMessage}”` : ''}
+                          {item.giftDetails.isAnonymous ? '\nDe la: anonim' : ''}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {item.pickupAt && !item.scheduledPickupDate && !isDelivery && (
+                      <View style={styles.fulfillmentRow}>
+                        <Ionicons name="time-outline" size={16} color={colors.gold} />
+                        <Text style={[styles.fulfillmentText, { color: colors.text }]}>{isDelivery ? 'Livrare solicitată' : 'Ridicare solicitată'}: {item.pickupAt}</Text>
+                      </View>
+                    )}
 
                     {/* Payment Info */}
                     <View style={styles.paymentRow}>
@@ -325,6 +471,14 @@ export default function StaffPortalScreen({ onClose }) {
                           : 'Plată la primire (Numerar / POS) 💵'}
                       </Text>
                     </View>
+                    {Number(item.discountAmount) > 0 && (
+                      <View style={styles.fulfillmentRow}>
+                        <Ionicons name="pricetag-outline" size={16} color="#15803d" />
+                        <Text style={[styles.fulfillmentText, { color: '#15803d' }]}>
+                          {item.promotionTitle || item.promotionCode || 'Promoție'}: -{Number(item.discountAmount).toFixed(2)} RON
+                        </Text>
+                      </View>
+                    )}
 
                     {/* Notes if any */}
                     {item.notes && (
@@ -413,6 +567,174 @@ export default function StaffPortalScreen({ onClose }) {
         </View>
       )}
 
+      {activeTab === 'golden' && (
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <GoldenTicketStaffPanel campaign={seasonalCampaign} colors={colors} user={user} isAdmin={isAdmin} />
+        </ScrollView>
+      )}
+
+      {activeTab === 'scan' && (
+        <ScrollView contentContainerStyle={styles.scanContent} keyboardShouldPersistTaps="handled">
+          <View style={styles.scanIntro}>
+            <View style={styles.scanIntroIcon}><Ionicons name="qr-code" size={25} color="#E92D79" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.scanTitle, { color: colors.text }]}>Verifică și predă comanda</Text>
+              <Text style={[styles.scanSubtitle, { color: colors.textMuted }]}>Scanează QR-ul clientului sau introdu codul de 6 cifre de pe bon.</Text>
+            </View>
+          </View>
+
+          {!verifiedOrder && (
+            <>
+              {!cameraPermission?.granted ? (
+                <TouchableOpacity style={styles.cameraPermissionCard} onPress={requestCameraPermission}>
+                  <Ionicons name="camera-outline" size={34} color="#E92D79" />
+                  <Text style={styles.cameraPermissionTitle}>Activează camera</Text>
+                  <Text style={styles.cameraPermissionText}>Camera este folosită exclusiv pentru scanarea codului QR al comenzii.</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={styles.cameraFrame}>
+                  <CameraView
+                    style={StyleSheet.absoluteFill}
+                    facing="back"
+                    barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                    onBarcodeScanned={scannerLocked ? undefined : ({ data }) => {
+                      setScannerLocked(true);
+                      verifyPickupReference(data, 'qr');
+                    }}
+                  />
+                  <View style={styles.scanGuide} />
+                  <View style={styles.cameraCaption}><Text style={styles.cameraCaptionText}>Încadrează QR-ul în chenar</Text></View>
+                </View>
+              )}
+
+              <View style={[styles.manualCodeCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
+                <Text style={[styles.manualCodeLabel, { color: colors.text }]}>Sau introdu codul de ridicare</Text>
+                <View style={styles.manualCodeRow}>
+                  <TextInput
+                    value={manualCode}
+                    onChangeText={(value) => setManualCode(value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="000000"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    style={[styles.manualCodeInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.inputBg }]}
+                  />
+                  <TouchableOpacity
+                    style={[styles.verifyButton, manualCode.length !== 6 && styles.disabledButton]}
+                    disabled={manualCode.length !== 6}
+                    onPress={() => verifyPickupReference(manualCode, 'manual')}
+                  >
+                    <Text style={styles.verifyButtonText}>Verifică</Text>
+                  </TouchableOpacity>
+                </View>
+                {!!verificationError && <Text style={styles.verificationError}>{verificationError}</Text>}
+              </View>
+            </>
+          )}
+
+          {verifiedOrder && (
+            <View style={[styles.verifiedCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
+              <View style={styles.verifiedHeader}>
+                <View style={styles.verifiedCheck}><Ionicons name="checkmark" size={25} color="#fff" /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.verifiedEyebrow}>COMANDĂ IDENTIFICATĂ</Text>
+                  <Text style={[styles.verifiedTitle, { color: colors.text }]}>#{verifiedOrder.id.slice(0, 8)}</Text>
+                </View>
+                <TouchableOpacity onPress={resetVerification}><Ionicons name="close" size={24} color={colors.textMuted} /></TouchableOpacity>
+              </View>
+
+              <View style={styles.verifiedGrid}>
+                <View><Text style={styles.verifiedLabel}>Client</Text><Text style={[styles.verifiedValue, { color: colors.text }]}>{verifiedOrder.customerName || 'Nespecificat'}</Text></View>
+                <View><Text style={styles.verifiedLabel}>Cod</Text><Text style={[styles.verifiedValue, { color: colors.text }]}>{verifiedOrder.pickupCode}</Text></View>
+                <View><Text style={styles.verifiedLabel}>Locație</Text><Text style={[styles.verifiedValue, { color: colors.text }]}>{verifiedOrder.locationName || verifiedOrder.pickupLocation?.name || 'Emanuela'}</Text></View>
+                <View><Text style={styles.verifiedLabel}>Total</Text><Text style={[styles.verifiedValue, { color: colors.text }]}>{Number(verifiedOrder.total || 0).toFixed(2)} RON</Text></View>
+              </View>
+
+              <View style={[styles.paymentVerification, ['paid', 'paid_stripe', 'paid_online'].includes(verifiedOrder.paymentStatus) ? styles.paymentVerified : styles.paymentPending]}>
+                <Ionicons name={['paid', 'paid_stripe', 'paid_online'].includes(verifiedOrder.paymentStatus) ? 'shield-checkmark' : 'cash-outline'} size={20} color={['paid', 'paid_stripe', 'paid_online'].includes(verifiedOrder.paymentStatus) ? '#15803d' : '#b45309'} />
+                <Text style={['paid', 'paid_stripe', 'paid_online'].includes(verifiedOrder.paymentStatus) ? styles.paymentVerifiedText : styles.paymentPendingText}>
+                  {['paid', 'paid_stripe', 'paid_online'].includes(verifiedOrder.paymentStatus) ? 'Plată online înregistrată' : 'Necesită încasare la ridicare'}
+                </Text>
+              </View>
+
+              <Text style={[styles.verifiedItemsTitle, { color: colors.textMuted }]}>VERIFICĂ PRODUSELE</Text>
+              {(verifiedOrder.items || []).map((item, index) => (
+                <View key={`${item.productId || item.name}-${index}`} style={styles.verifiedItemRow}>
+                  <Text style={styles.verifiedQty}>{item.quantity}x</Text>
+                  <Text style={[styles.verifiedItemName, { color: colors.text }]}>{item.name}</Text>
+                </View>
+              ))}
+
+              {verifiedOrder.status === 'completed' ? (
+                <View style={styles.alreadyCompleted}><Text style={styles.alreadyCompletedText}>Această comandă a fost deja predată.</Text></View>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.handoffButton, verifiedOrder.status !== 'ready' && styles.handoffWarning]}
+                  onPress={completeVerifiedHandoff}
+                  disabled={updatingOrderId === verifiedOrder.id}
+                >
+                  {updatingOrderId === verifiedOrder.id ? <ActivityIndicator color="#fff" /> : <>
+                    <Ionicons name="bag-check" size={20} color="#fff" />
+                    <Text style={styles.handoffButtonText}>{verifiedOrder.status === 'ready' ? 'Confirmă predarea' : 'Predare înainte de status „gata”'}</Text>
+                  </>}
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </ScrollView>
+      )}
+
+      {isAdmin && activeTab === 'push' && (
+        <ScrollView contentContainerStyle={styles.pushContent} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.pushTitle, { color: colors.text }]}>Trimite notificare</Text>
+          <Text style={[styles.pushSubtitle, { color: colors.textMuted }]}>Mesajul ajunge pe telefoanele care au acordat permisiunea pentru notificări.</Text>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pushTemplates}>
+            {[
+              { label: '⚡ Happy Hour', title: 'Happy Hour la Emanuela', body: 'Reducerea este activă acum. Deschide aplicația și vezi bunătățile disponibile!', target: 'Offers' },
+              { label: '🛍️ Ridicare', title: 'Comanda ta te așteaptă', body: 'Comanda este pregătită și poate fi ridicată din locația selectată.', target: 'OrderPickup' },
+              { label: '🍰 Noutate', title: 'O bunătate nouă în meniu', body: 'Descoperă cel mai nou desert pregătit în laboratorul Emanuela.', target: 'Menu' }
+            ].map((template) => (
+              <TouchableOpacity key={template.label} style={styles.pushTemplate} onPress={() => {
+                setPushTitle(template.title);
+                setPushBody(template.body);
+                setPushTarget(template.target);
+              }}><Text style={styles.pushTemplateText}>{template.label}</Text></TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <View style={[styles.pushForm, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
+            <Text style={[styles.pushFieldLabel, { color: colors.text }]}>Titlu</Text>
+            <TextInput value={pushTitle} onChangeText={setPushTitle} maxLength={70} placeholder="Titlul notificării" placeholderTextColor={colors.textMuted} style={[styles.pushInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.inputBg }]} />
+            <Text style={[styles.pushCounter, { color: colors.textMuted }]}>{pushTitle.length}/70</Text>
+
+            <Text style={[styles.pushFieldLabel, { color: colors.text }]}>Mesaj</Text>
+            <TextInput value={pushBody} onChangeText={setPushBody} maxLength={180} multiline placeholder="Mesaj scurt și clar" placeholderTextColor={colors.textMuted} style={[styles.pushInput, styles.pushTextArea, { color: colors.text, borderColor: colors.border, backgroundColor: colors.inputBg }]} />
+            <Text style={[styles.pushCounter, { color: colors.textMuted }]}>{pushBody.length}/180</Text>
+
+            <Text style={[styles.pushFieldLabel, { color: colors.text }]}>Deschide ecranul</Text>
+            <View style={styles.pushTargets}>
+              {[['Offers', 'Oferte'], ['Menu', 'Meniu'], ['OrderPickup', 'Comandă'], ['Profile', 'Profil']].map(([value, label]) => (
+                <TouchableOpacity key={value} style={[styles.pushTarget, pushTarget === value && styles.pushTargetActive]} onPress={() => setPushTarget(value)}>
+                  <Text style={[styles.pushTargetText, pushTarget === value && styles.pushTargetTextActive]}>{label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.pushPreview}>
+              <View style={styles.pushPreviewTop}><Text style={styles.pushAppName}>LABORATOR EMANUELA</Text><Text style={styles.pushNow}>acum</Text></View>
+              <Text style={styles.pushPreviewTitle}>{pushTitle || 'Titlul notificării'}</Text>
+              <Text style={styles.pushPreviewBody}>{pushBody || 'Mesajul va apărea aici înainte de trimitere.'}</Text>
+            </View>
+
+            {!!pushFeedback && <Text style={styles.pushFeedback}>{pushFeedback}</Text>}
+            <TouchableOpacity style={[styles.sendPushButton, sendingPush && styles.disabledButton]} disabled={sendingPush} onPress={handleSendPush}>
+              {sendingPush ? <ActivityIndicator color="#fff" /> : <><Ionicons name="send" size={18} color="#fff" /><Text style={styles.sendPushText}>Trimite către toate dispozitivele</Text></>}
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      )}
+
       {/* Tab 2: Stock & Display Case */}
       {activeTab === 'stock' && (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 50 }}>
@@ -453,6 +775,40 @@ export default function StaffPortalScreen({ onClose }) {
           })}
         </ScrollView>
       )}
+      {/* Main Tabs: bara de jos, ca în aplicația clientului (mai la îndemână cu o mână) */}
+      <View
+        style={[
+          styles.bottomBar,
+          { backgroundColor: colors.cardBg, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 8) }
+        ]}
+      >
+        {[
+          { id: 'orders', icon: 'restaurant', label: 'Comenzi', badge: orders.filter(o => o.status === 'pending' || o.status === 'preparing').length },
+          { id: 'scan', icon: 'qr-code', label: 'Scanează' },
+          { id: 'stock', icon: 'cube', label: 'Vitrină' },
+          ...(isGoldenTicketOn(seasonalCampaign) ? [{ id: 'golden', icon: 'ticket', label: 'Ticket' }] : []),
+          ...(isAdmin ? [{ id: 'push', icon: 'notifications', label: 'Push' }] : [])
+        ].map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <TouchableOpacity
+              key={tab.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              style={styles.bottomTab}
+              onPress={() => setActiveTab(tab.id)}
+            >
+              <View>
+                <Ionicons name={active ? tab.icon : `${tab.icon}-outline`} size={22} color={active ? colors.gold : colors.textMuted} />
+                {tab.badge ? (
+                  <View style={styles.bottomBadge}><Text style={styles.bottomBadgeText}>{tab.badge}</Text></View>
+                ) : null}
+              </View>
+              <Text style={[styles.bottomTabText, { color: active ? colors.gold : colors.textMuted }]}>{tab.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -465,8 +821,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
     borderBottomWidth: 1,
   },
   headerLeft: {
@@ -480,9 +836,9 @@ const styles = StyleSheet.create({
   roleBadgeContainer: {
     alignSelf: 'flex-start',
     backgroundColor: 'rgba(233, 45, 121, 0.12)',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
   },
   roleBadgeText: {
     color: '#E92D79',
@@ -498,9 +854,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  customerPreviewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  logoutIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff1f2',
   },
   switchRoleText: {
     fontSize: 12,
@@ -510,15 +883,22 @@ const styles = StyleSheet.create({
     padding: 6,
   },
   roleSwitchCard: {
-    margin: 12,
-    padding: 12,
-    borderRadius: 12,
+    marginHorizontal: 14,
+    marginTop: 12,
+    marginBottom: 8,
+    padding: 16,
+    borderRadius: 18,
     borderWidth: 1,
   },
   roleSwitchTitle: {
-    fontSize: 12,
+    fontSize: 15,
     fontWeight: 'bold',
-    marginBottom: 8,
+    marginBottom: 3,
+  },
+  roleSwitchHint: {
+    fontSize: 11,
+    lineHeight: 16,
+    marginBottom: 12,
   },
   roleButtonsRow: {
     flexDirection: 'row',
@@ -528,20 +908,56 @@ const styles = StyleSheet.create({
   roleChoiceBtn: {
     borderWidth: 1,
     borderColor: '#ccc',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
   },
   roleChoiceText: {
     fontSize: 12,
     fontWeight: '600',
   },
-  tabBar: {
+  bottomBar: {
     flexDirection: 'row',
+    borderTopWidth: 1,
+    paddingTop: 8,
+  },
+  bottomTab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    paddingVertical: 2,
+  },
+  bottomTabText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  bottomBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: '#E92D79',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomBadgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  tabBar: {
     borderBottomWidth: 1,
+    flexGrow: 0,
+  },
+  tabBarContent: {
+    minWidth: '100%',
   },
   tabBtn: {
-    flex: 1,
+    minWidth: 92,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -626,6 +1042,7 @@ const styles = StyleSheet.create({
   statusBadgePill: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -805,5 +1222,390 @@ const styles = StyleSheet.create({
   stockToggleText: {
     fontSize: 11,
     fontWeight: 'bold',
+  },
+  scanContent: {
+    padding: 16,
+    paddingBottom: 50,
+  },
+  scanIntro: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 14,
+  },
+  scanIntroIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#fdf0f4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  scanSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  cameraPermissionCard: {
+    height: 240,
+    borderRadius: 20,
+    backgroundColor: '#fdf0f4',
+    borderWidth: 1,
+    borderColor: '#f3c5d7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 30,
+  },
+  cameraPermissionTitle: {
+    color: '#28191D',
+    fontSize: 16,
+    fontWeight: '800',
+    marginTop: 10,
+  },
+  cameraPermissionText: {
+    color: '#7c6060',
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: 'center',
+    marginTop: 5,
+  },
+  cameraFrame: {
+    height: 270,
+    borderRadius: 22,
+    overflow: 'hidden',
+    backgroundColor: '#1a0e12',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanGuide: {
+    width: 180,
+    height: 180,
+    borderRadius: 22,
+    borderWidth: 3,
+    borderColor: '#fff',
+    backgroundColor: 'transparent',
+  },
+  cameraCaption: {
+    position: 'absolute',
+    bottom: 14,
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    borderRadius: 99,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+  },
+  cameraCaptionText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  manualCodeCard: {
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 14,
+    marginTop: 14,
+  },
+  manualCodeLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  manualCodeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  manualCodeInput: {
+    flex: 1,
+    minWidth: 0,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: 5,
+  },
+  verifyButton: {
+    backgroundColor: '#E92D79',
+    borderRadius: 12,
+    flexShrink: 0,
+    paddingHorizontal: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifyButtonText: {
+    color: '#fff',
+    fontWeight: '800',
+  },
+  disabledButton: {
+    opacity: 0.48,
+  },
+  verificationError: {
+    color: '#b42318',
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 9,
+  },
+  verifiedCard: {
+    borderWidth: 1,
+    borderRadius: 22,
+    padding: 16,
+  },
+  verifiedHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingBottom: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f0e0e8',
+  },
+  verifiedCheck: {
+    width: 45,
+    height: 45,
+    borderRadius: 14,
+    backgroundColor: '#15803d',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifiedEyebrow: {
+    color: '#15803d',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+  },
+  verifiedTitle: {
+    fontSize: 19,
+    fontWeight: '900',
+    marginTop: 2,
+  },
+  verifiedGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    paddingVertical: 14,
+  },
+  verifiedLabel: {
+    color: '#9a8189',
+    fontSize: 9,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+  },
+  verifiedValue: {
+    width: 145,
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  paymentVerification: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 11,
+    borderRadius: 12,
+  },
+  paymentVerified: {
+    backgroundColor: '#dcfce7',
+  },
+  paymentPending: {
+    backgroundColor: '#fef3c7',
+  },
+  paymentVerifiedText: {
+    color: '#15803d',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  paymentPendingText: {
+    color: '#b45309',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  verifiedItemsTitle: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1,
+    marginTop: 16,
+    marginBottom: 6,
+  },
+  verifiedItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f7edf1',
+  },
+  verifiedQty: {
+    color: '#E92D79',
+    fontWeight: '900',
+    width: 36,
+  },
+  verifiedItemName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  handoffButton: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: '#15803d',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 16,
+  },
+  handoffWarning: {
+    backgroundColor: '#b45309',
+  },
+  handoffButtonText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  alreadyCompleted: {
+    backgroundColor: '#f1f5f9',
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 14,
+  },
+  alreadyCompletedText: {
+    color: '#475569',
+    textAlign: 'center',
+    fontWeight: '700',
+  },
+  pushContent: {
+    padding: 16,
+    paddingBottom: 50,
+  },
+  pushTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+  },
+  pushSubtitle: {
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 3,
+  },
+  pushTemplates: {
+    gap: 8,
+    paddingVertical: 14,
+  },
+  pushTemplate: {
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 99,
+    backgroundColor: '#fdf0f4',
+    borderWidth: 1,
+    borderColor: '#f3c5d7',
+  },
+  pushTemplateText: {
+    color: '#7a2146',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  pushForm: {
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 15,
+  },
+  pushFieldLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    marginBottom: 6,
+    marginTop: 5,
+  },
+  pushInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+  },
+  pushTextArea: {
+    minHeight: 88,
+    textAlignVertical: 'top',
+  },
+  pushCounter: {
+    fontSize: 9,
+    textAlign: 'right',
+    marginTop: 3,
+  },
+  pushTargets: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
+  },
+  pushTarget: {
+    borderRadius: 9,
+    backgroundColor: '#f5edf0',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  pushTargetActive: {
+    backgroundColor: '#E92D79',
+  },
+  pushTargetText: {
+    color: '#6e5960',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  pushTargetTextActive: {
+    color: '#fff',
+  },
+  pushPreview: {
+    backgroundColor: '#231f20',
+    borderRadius: 15,
+    padding: 13,
+    marginTop: 2,
+  },
+  pushPreviewTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 7,
+  },
+  pushAppName: {
+    color: '#F2BF78',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  pushNow: {
+    color: '#aaa',
+    fontSize: 9,
+  },
+  pushPreviewTitle: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  pushPreviewBody: {
+    color: '#ddd',
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 3,
+  },
+  pushFeedback: {
+    color: '#7a2146',
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 10,
+  },
+  sendPushButton: {
+    flexDirection: 'row',
+    gap: 7,
+    backgroundColor: '#E92D79',
+    borderRadius: 13,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
+  sendPushText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '900',
   },
 });

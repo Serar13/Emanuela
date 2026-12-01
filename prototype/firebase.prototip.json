@@ -1,0 +1,27 @@
+{
+  "hosting": {
+    "site": "laborator-emanuela",
+    "public": "dist",
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
+    ],
+    "rewrites": [
+      {
+        "source": "/site/**",
+        "destination": "/site/index.html"
+      }
+    ]
+  }
+}

@@ -40,40 +40,8 @@ GREEN = colors.HexColor("#0f9d58")
 RED = colors.HexColor("#b34b3a")
 
 
-PACKAGES = [
-    {
-        "name": "Servicii la bucată",
-        "positioning": "Pentru implementare strict modulară, fără reduceri de pachet.",
-        "development": "Site web: 500 € · Aplicație mobilă: 2.500 €",
-        "launch_offer": "Social media / promovare doar la cerere, fără discount-uri de pachet.",
-        "month7": "Mentenanță și funcționalități noi estimate separat, în funcție de volum.",
-        "discount": "Nu se aplică reduceri.",
-    },
-    {
-        "name": "Pachet Lite Accelerator",
-        "positioning": "Intrare controlată în ecosistemul digital complet.",
-        "development": "1.800 € plată unică (Site 300 € + App 1.500 €) · economie 1.200 €",
-        "launch_offer": "750 € / lună pentru primele 6 luni (350 € social media + 400 € Ads + mentenanță inclusă)",
-        "month7": "1.250 € / lună din luna 7 (750 € social media + 400 € Ads + 100 € mentenanță)",
-        "discount": "Reducerea se aplică doar în pachetul complet.",
-    },
-    {
-        "name": "Pachet Launch Accelerator",
-        "positioning": "Varianta recomandată pentru impact vizibil și lansare agresivă.",
-        "development": "1.500 € plată unică (site inclus + app 1.500 €) · economie 1.500 €",
-        "launch_offer": "1.000 € / lună pentru primele 6 luni (600 € social media + 400 € Ads + mentenanță inclusă)",
-        "month7": "1.500 € / lună din luna 7 (1.000 € social media + 400 € Ads + 100 € mentenanță)",
-        "discount": "Reducerea se aplică doar în pachetul complet.",
-    },
-]
-
-CUSTOM_STEPS = [
-    ("300 €", "Start Local", "4 postări · 6 stories · 1 reel · 1 platformă"),
-    ("400 €", "Essential", "6 postări · 8 stories · 1 reel · 1 platformă"),
-    ("500 €", "Social Focus", "8 postări · 12 stories · 2 reels · 2 platforme"),
-    ("600 €", "Growth", "10 postări · 14 stories · 2 reels · 2 platforme + 1 ședință"),
-    ("700 €", "Growth Plus", "10 postări · 16 stories · 3 reels · 2 platforme + 1 ședință"),
-]
+PROJECT_INVESTMENT = "12.000 EUR"
+PAYMENT_PLAN = "12 rate lunare x 1.000 EUR"
 
 
 def money(text):
@@ -174,7 +142,7 @@ def cover_block(styles):
     story.append(Spacer(1, 5 * mm))
     story.append(
         Paragraph(
-            "Site web premium, aplicație mobilă iOS & Android, webadmin operațional și pachet de lansare pentru promovare.",
+            "Site web premium, aplicație mobilă iOS & Android, webadmin operațional, agent AI și pachet de lansare cu 8 reel-uri.",
             styles["lead_center"],
         )
     )
@@ -183,8 +151,8 @@ def cover_block(styles):
     highlight = Table(
         [
             [
-                Paragraph("<b>Zero risc pe dezvoltare</b><br/>Plata dezvoltării se face doar după aprobarea finală a platformei.", styles["callout_title"]),
-                Paragraph("<b>Ofertă de lansare 6 luni</b><br/>Preț promoțional + mentenanță inclusă + buget Ads integrat în pachetele Lite / Launch.", styles["callout_title"]),
+                Paragraph(f"<b>Investiție totală: {PROJECT_INVESTMENT}</b><br/>{PAYMENT_PLAN}. Platforma completă, agentul AI și predarea infrastructurii sunt incluse.", styles["callout_title"]),
+                Paragraph("<b>Primul an inclus</b><br/>Mentenanță tehnică gratuită 12 luni și 8 reel-uri originale pentru promovarea brandului și a produsului digital.", styles["callout_title"]),
             ]
         ],
         colWidths=[82 * mm, 82 * mm],
@@ -318,67 +286,17 @@ def build_styles():
     return styles
 
 
-def package_table(styles):
-    header = [
-        Paragraph("Pachet", styles["table_header"]),
-        Paragraph("Poziționare", styles["table_header"]),
-        Paragraph("Dezvoltare", styles["table_header"]),
-        Paragraph("Primele 6 luni", styles["table_header"]),
-        Paragraph("Din luna 7", styles["table_header"]),
-    ]
-    rows = [header]
-    for package in PACKAGES:
-        rows.append(
-            [
-                Paragraph(f"<b>{package['name']}</b><br/>{package['discount']}", styles["body_small"]),
-                Paragraph(package["positioning"], styles["body_small"]),
-                Paragraph(package["development"], styles["body_small"]),
-                Paragraph(package["launch_offer"], styles["body_small"]),
-                Paragraph(package["month7"], styles["body_small"]),
-            ]
-        )
-
-    table = Table(rows, colWidths=[29 * mm, 35 * mm, 35 * mm, 38 * mm, 35 * mm], repeatRows=1)
-    table.setStyle(
-        TableStyle(
-            [
-                ("BACKGROUND", (0, 0), (-1, 0), PRIMARY),
-                ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
-                ("BACKGROUND", (0, 1), (-1, -1), WHITE),
-                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, SOFT]),
-                ("BOX", (0, 0), (-1, -1), 1, LINE),
-                ("INNERGRID", (0, 0), (-1, -1), 0.7, LINE),
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ]
-        )
-    )
-    return table
-
-
-def custom_table(styles):
+def investment_table(styles):
     rows = [
-        [
-            Paragraph("Buget", styles["table_header"]),
-            Paragraph("Pachet", styles["table_header"]),
-            Paragraph("Volum lunar orientativ", styles["table_header"]),
-            Paragraph("Regulă comercială", styles["table_header"]),
-        ]
+        [Paragraph("Investiție totală", styles["table_header"]), Paragraph(PROJECT_INVESTMENT, styles["table_header"])],
+        [Paragraph("Ce este inclus", styles["body_small"]), Paragraph("Site premium, aplicație mobilă iOS & Android, webadmin, Firebase, rezervări reale, loialitate, push notifications securizate, SEO tehnic și local, Analytics, Search Console, cookie consent, configurare conținut și predarea accesurilor.", styles["body_small"])],
+        [Paragraph("Plan de plată", styles["body_small"]), Paragraph(f"{PAYMENT_PLAN}, pentru un total de {PROJECT_INVESTMENT}.", styles["body_small"])],
+        [Paragraph("Mentenanță inclusă", styles["body_small"]), Paragraph("12 luni gratuite pentru monitorizare, actualizări tehnice, corecții de stabilitate și suport la utilizarea funcțiilor livrate. Funcționalitățile noi se estimează și se aprobă separat.", styles["body_small"])],
+        [Paragraph("Agent AI", styles["body_small"]), Paragraph("Asistent AI pentru întrebări, recomandări și cereri de ofertă, alimentat din informațiile aprobate în webadmin. Implementarea inițială este inclusă.", styles["body_small"])],
+        [Paragraph("Bonus de lansare", styles["body_small"]), Paragraph("8 reel-uri de promovare: concept, filmare, editare verticală, texte și CTA-uri pentru Instagram Reels / TikTok.", styles["body_small"])],
+        [Paragraph("Nu este inclus", styles["body_small"]), Paragraph("Bugete Ads, costuri App Store / Google Play, servicii terțe, consumul agentului AI și funcționalități noi. Acestea se aprobă separat înainte de activare.", styles["body_small"])],
     ]
-    for price, name, deliverables in CUSTOM_STEPS:
-        rows.append(
-            [
-                Paragraph(f"<b>{price}</b>", styles["body_small"]),
-                Paragraph(name, styles["body_small"]),
-                Paragraph(deliverables, styles["body_small"]),
-                Paragraph("Nu se cumulează cu reducerile Lite / Launch.", styles["body_small"]),
-            ]
-        )
-
-    table = Table(rows, colWidths=[22 * mm, 34 * mm, 70 * mm, 42 * mm], repeatRows=1)
+    table = Table(rows, colWidths=[42 * mm, 126 * mm], repeatRows=1)
     table.setStyle(
         TableStyle(
             [
@@ -404,6 +322,7 @@ def visual_summary(styles):
         *bullet_list(
             [
                 "Site public complet: homepage, meniu, comandă, rezervări, locații, loyalty, traduceri și SEO mobil.",
+                "Fundație SEO și măsurare: sitemap, robots.txt, metadata, date structurate LocalBusiness / Product / FAQ, Google Analytics 4, Search Console și tracking de conversii.",
                 "Aplicație mobilă iOS & Android: meniu, rezervări, wallet, card de fidelitate, notificări push, cont client.",
                 "Webadmin securizat: produse, categorii, promoții, comenzi, rezervări, mese, locații, recenzii, utilizatori și raportare.",
                 "Sincronizare centralizată prin Firebase: date unice pentru site, mobile și panoul de administrare.",
@@ -439,7 +358,7 @@ def build_story(styles):
                 "Propunerea unifică site-ul, aplicația mobilă și webadmin-ul într-un singur ecosistem operațional.",
                 "Obiectivul este control total din admin asupra produselor, promoțiilor, rezervărilor, comenzilor și bazei de clienți.",
                 "Clientul păstrează proprietatea pe cod, GitHub, Firebase și datele comerciale.",
-                f"Dezvoltarea se plătește doar după aprobarea finală a produsului: {money('dacă platforma nu este acceptată, costul dezvoltării este 0 €')}.",
+                f"Investiția de {money(PROJECT_INVESTMENT)} se achită simplu, în {PAYMENT_PLAN}. Mentenanța tehnică este inclusă gratuit în primul an.",
             ],
             styles,
         )
@@ -463,6 +382,13 @@ def build_story(styles):
                 ),
             ],
             [
+                Paragraph("<b>SEO, măsurare & conformitate</b>", styles["body_small"]),
+                Paragraph(
+                    "SEO tehnic și local: sitemap, robots.txt, metadata, canonical URL, date structurate LocalBusiness / Product / FAQ, Google Analytics 4, Search Console, tracking de conversii, cookie consent, confidențialitate și accesibilitate de bază.",
+                    styles["body_small"],
+                ),
+            ],
+            [
                 Paragraph("<b>Aplicație mobilă</b>", styles["body_small"]),
                 Paragraph(
                     "Autentificare, meniu sincronizat, comenzi, rezervări, card de fidelitate, portofel digital, vouchere, QR, istoricul comenzilor și notificări push.",
@@ -477,9 +403,23 @@ def build_story(styles):
                 ),
             ],
             [
+                Paragraph("<b>Agent AI</b>", styles["body_small"]),
+                Paragraph(
+                    "Asistent pentru întrebări, recomandări și cereri de ofertă, conectat la informații aprobate din webadmin, cu escaladare către echipa laboratorului.",
+                    styles["body_small"],
+                ),
+            ],
+            [
+                Paragraph("<b>Lansare social media</b>", styles["body_small"]),
+                Paragraph(
+                    "8 reel-uri de promovare incluse: concept, filmare, editare verticală, texte și CTA-uri pentru Instagram Reels și TikTok.",
+                    styles["body_small"],
+                ),
+            ],
+            [
                 Paragraph("<b>Backoffice operațional</b>", styles["body_small"]),
                 Paragraph(
-                    "Firestore/Firebase, structură de date comună, roluri admin, rapoarte lunare, întreținere și suport pentru lansare.",
+                    "Firestore/Firebase, structură de date comună, roluri admin, rapoarte lunare, întreținere și suport tehnic inclus în primul an.",
                     styles["body_small"],
                 ),
             ],
@@ -505,53 +445,28 @@ def build_story(styles):
     )
     story.append(component_table)
 
-    story.extend(section_title("4. Pachete și reduceri", styles))
-    story.append(package_table(styles))
-    story.append(Spacer(1, 5 * mm))
-    story.append(
-        Paragraph(
-            f"<b>Regulă importantă:</b> reducerile Lite și Launch se aplică strict ofertelor bundle. "
-            f"Pachetele custom social media {money('de 700 € în jos')} nu beneficiază de reduceri suplimentare și nu se cumulează cu alte discount-uri.",
-            styles["body"],
-        )
-    )
-
-    story.extend(section_title("5. Configuratorul custom social media", styles))
-    story.append(custom_table(styles))
+    story.extend(section_title("4. Investiție și livrabile incluse", styles))
+    story.append(investment_table(styles))
     story.append(Spacer(1, 4 * mm))
-    story.extend(
-        bullet_list(
-            [
-                "Pachetele custom sunt gândite pentru flexibilitate și negociere rapidă pe buget.",
-                "Bugetul de Ads pentru pachetele custom se stabilește separat, în funcție de obiectivele campaniei.",
-                "Pentru custom nu se aplică economia de pachet din Lite / Launch.",
-            ],
-            styles,
-        )
-    )
+    story.append(Paragraph(f"<b>Investiția totală propusă este {money(PROJECT_INVESTMENT)}, achitată în {PAYMENT_PLAN}.</b> Cele 8 reel-uri și mentenanța tehnică pentru primul an sunt incluse fără cost suplimentar.", styles["body"]))
 
-    story.extend(section_title("6. Cum se plătește", styles))
+    story.extend(section_title("5. Plata și mentenanța", styles))
     payment_box = Table(
         [
             [
                 Paragraph(
-                    "<b>Dezvoltare tehnică</b><br/>"
-                    "Plata se face după aprobarea finală a platformei livrate. Dacă produsul final nu este aprobat, costul dezvoltării rămâne 0 €.",
+                    f"<b>{PAYMENT_PLAN}</b><br/>"
+                    f"O plată lunară simplă, cu valoare totală de {PROJECT_INVESTMENT}. Prima rată confirmă începutul colaborării, iar următoarele se achită lunar.",
                     styles["body_small"],
                 ),
                 Paragraph(
-                    "<b>Abonamente lunare</b><br/>"
-                    "Serviciile recurente (social media, Ads, mentenanță) se facturează lunar, la începutul fiecărei luni active de colaborare.",
-                    styles["body_small"],
-                ),
-                Paragraph(
-                    "<b>Promoțiile de lansare</b><br/>"
-                    "Prețurile promoționale Lite / Launch sunt valabile pentru primele 6 luni. Din luna 7 intră prețul standard de operare.",
+                    "<b>Mentenanță gratuită: 12 luni</b><br/>"
+                    "Monitorizare, actualizări tehnice, corecții de stabilitate și suport pentru funcțiile livrate. Dezvoltările noi se analizează și se aprobă separat.",
                     styles["body_small"],
                 ),
             ]
         ],
-        colWidths=[56 * mm, 56 * mm, 56 * mm],
+        colWidths=[84 * mm, 84 * mm],
     )
     payment_box.setStyle(
         TableStyle(
@@ -571,36 +486,36 @@ def build_story(styles):
     story.append(Spacer(1, 4 * mm))
     story.append(
         Paragraph(
-            "Bugetul de Ads inclus în pachetele Lite și Launch este transparent și utilizat exclusiv pentru promovarea brandului. Rezultatele și conturile de promovare rămân vizibile clientului.",
+            "Bugetele de Ads, taxele magazinelor de aplicații, serviciile terțe și costurile lunare de utilizare ale agentului AI nu sunt incluse în investiția inițială. Ele se comunică și se aprobă separat, transparent.",
             styles["body"],
         )
     )
 
-    story.extend(section_title("7. Ce cumpără efectiv Laborator Emanuela", styles))
+    story.extend(section_title("6. Ce cumpără efectiv Laborator Emanuela", styles))
     story.extend(
         bullet_list(
             [
                 "Un sistem comercial unificat în care același produs, aceeași promoție și aceeași rezervare se văd peste tot: site, mobil, webadmin.",
-                "Un canal direct către clienți prin push notifications, fără dependență exclusivă de algoritmii social media.",
+                "Un agent AI controlabil din webadmin, care răspunde pe baza informațiilor aprobate și transformă conversațiile în cereri de ofertă urmărite de echipă.",
                 "Un panou de control care scoate proiectul din zona de dummy/demo și îl mută în operare reală, cu date live.",
-                "Un cadru clar de lansare: dezvoltare, activare promoțională, mentenanță și scalare după primele 6 luni.",
+                "O lansare de brand pregătită cu 8 reel-uri de promovare pentru Instagram Reels și TikTok.",
             ],
             styles,
         )
     )
 
-    story.extend(section_title("8. Pașii următori", styles))
+    story.extend(section_title("7. Pașii următori", styles))
     story.append(
         KeepTogether(
             [
-                Paragraph("1. Confirmarea pachetului ales", styles["h3"]),
-                Paragraph("Alegem varianta: servicii la bucată, Lite Accelerator, Launch Accelerator sau un custom social media.", styles["body"]),
+                Paragraph("1. Confirmarea propunerii", styles["h3"]),
+                Paragraph("Confirmăm investiția de 12.000 EUR, planul de 12 rate lunare, prioritățile de lansare și persoanele responsabile din partea clientului.", styles["body"]),
                 Spacer(1, 2 * mm),
                 Paragraph("2. Kick-off operațional", styles["h3"]),
                 Paragraph("Validăm direcția vizuală, fluxurile de comenzi/rezervări, accesul la conturi și calendarul de lansare.", styles["body"]),
                 Spacer(1, 2 * mm),
                 Paragraph("3. Livrare și aprobare", styles["h3"]),
-                Paragraph("Lansăm platforma, verificăm final și doar după aprobare se închide componenta de dezvoltare.", styles["body"]),
+                Paragraph("Lansăm platforma, verificăm final, predăm accesurile și închidem proiectul după acceptarea lansării.", styles["body"]),
             ]
         )
     )

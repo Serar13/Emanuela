@@ -16,7 +16,6 @@ const QUICK_PROMPTS = [
 export default function AiChatWidget() {
   const { user } = useApp();
   const [isOpen, setIsOpen] = useState(false);
-  const [hasUnread, setHasUnread] = useState(true);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [showOfferForm, setShowOfferForm] = useState(false);
@@ -42,7 +41,7 @@ export default function AiChatWidget() {
     {
       id: 'msg-welcome-init',
       sender: 'ai',
-      text: 'Bună! Sunt Consilierul Dulce de la Laboratorul Emanuela 🍰✨\n\nTe pot ajuta cu calculul gramajului pentru evenimentul tău, recomandări de compoziții artizanale, detalii despre Candy Bar și locațiile noastre din Târgu Mureș și Câmpia Turzii. Cu ce te pot încânta?',
+      text: 'Bună! Sunt Bucătarul Emanuela 👩‍🍳\n\nTe pot ajuta cu calculul gramajului pentru evenimentul tău, recomandări de compoziții artizanale, detalii despre Candy Bar și locațiile noastre din Târgu Mureș și Câmpia Turzii. Cu ce te pot încânta?',
       timestamp: 'Acum'
     }
   ]);
@@ -89,9 +88,6 @@ export default function AiChatWidget() {
 
   const toggleOpen = () => {
     setIsOpen((prev) => !prev);
-    if (!isOpen) {
-      setHasUnread(false);
-    }
   };
 
   const generateReply = (rawInput) => {
@@ -230,23 +226,16 @@ export default function AiChatWidget() {
 
   return (
     <div className="ai-chat-root">
-      {/* Floating Launcher Pill / Bubble */}
+      {/* A discreet circular chef launcher keeps focus on the products. */}
       {!isOpen && (
         <button
           type="button"
           className="ai-chat-launcher"
           onClick={toggleOpen}
-          aria-label="Deschide Consilierul Dulce Emanuela"
+          aria-label="Deschide Bucătarul Emanuela"
+          title="Întreabă Bucătarul Emanuela"
         >
-          <div className="ai-launcher-avatar">
-            <span className="ai-launcher-icon">👩‍🍳</span>
-            <span className="ai-launcher-online-dot" />
-          </div>
-          <div className="ai-launcher-text">
-            <strong>Consilier Dulce</strong>
-            <small>Configurator torturi & candy bar</small>
-          </div>
-          {hasUnread && <span className="ai-launcher-badge">1</span>}
+          <span className="ai-launcher-icon" role="img" aria-label="Bucătar">👩‍🍳</span>
         </button>
       )}
 
@@ -257,11 +246,11 @@ export default function AiChatWidget() {
           <header className="ai-chat-header">
             <div className="ai-chat-header-info">
               <div className="ai-chat-avatar-wrap">
-                <span className="ai-chat-avatar-icon">🍰</span>
+                <span className="ai-chat-avatar-icon">👩‍🍳</span>
                 <span className="ai-chat-avatar-status" />
               </div>
               <div>
-                <h3 className="ai-chat-title">Laborator Emanuela · Consilier</h3>
+                <h3 className="ai-chat-title">Bucătarul Emanuela</h3>
                 <span className="ai-chat-subtitle">Ghid interactiv torturi & evenimente</span>
               </div>
             </div>

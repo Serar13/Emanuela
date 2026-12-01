@@ -1,0 +1,35 @@
+.camp-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; grid-column: 1 / -1; }
+.camp-preset { text-align: left; border: 2px solid var(--border); border-radius: 16px; padding: 16px; background: var(--panel); cursor: pointer; display: grid; gap: 4px; }
+.camp-preset:hover { border-color: #e92d79; }
+.camp-preset.on { border-color: #e92d79; box-shadow: 0 0 0 3px rgba(233, 45, 121, .12); }
+.camp-preset .emoji { font-size: 30px; }
+.camp-preset strong { font-size: 16px; }
+.camp-preset span { color: var(--muted); font-size: 13px; }
+.camp-status { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: #fbf7f2; }
+.camp-status.live { background: #ecf8f0; border-color: #b7e2c4; }
+.camp-status .dot { width: 12px; height: 12px; border-radius: 50%; background: #b9a9a3; flex: none; }
+.camp-status.live .dot { background: #1a9d4d; box-shadow: 0 0 0 5px rgba(26, 157, 77, .18); }
+.camp-status small { display: block; color: var(--muted); }
+.camp-switch { margin-left: auto; }
+.camp-note { grid-column: 1 / -1; background: #fff6e0; border: 1px solid #ecd28a; border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.45; }
+.camp-checks { display: grid; gap: 6px; max-height: 190px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+.camp-checks label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.camp-ideas { display: grid; gap: 12px; grid-column: 1 / -1; }
+.camp-idea { display: flex; gap: 14px; align-items: center; justify-content: space-between; border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+.camp-idea h4 { margin: 0 0 2px; font-size: 15px; }
+.camp-idea p { margin: 0; color: var(--muted); font-size: 13px; }
+.camp-idea .made { color: #1a9d4d; font-weight: 600; font-size: 13px; white-space: nowrap; }
+
+.camp-switch-btn { margin-left: auto; border: 0; border-radius: 999px; padding: 11px 20px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.camp-switch-btn.go { background: #e92d79; color: #fff; }
+.camp-switch-btn.go:hover { background: #c42268; }
+.camp-switch-btn.stop { background: #fff; color: #b42318; border: 1px solid #f0c5c0; }
+.camp-switch-btn.stop:hover { background: #fff3f2; }
+.camp-switch-btn:disabled { opacity: .6; cursor: wait; }
+.setting-field select { width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px; background: #fff; color: var(--text); font: inherit; font-weight: 500; }
+.setting-field select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(233,45,121,.08); }
+@media (max-width: 640px) {
+  .camp-status { flex-wrap: wrap; }
+  .camp-switch-btn { margin-left: 0; width: 100%; }
+  .camp-idea { flex-direction: column; align-items: stretch; }
+}

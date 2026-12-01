@@ -44,112 +44,71 @@
 
 /* Brochure Carousel Section */
 .brochure-carousel-wrapper {
-  margin-bottom: 100px;
+  width: min(1180px, calc(100vw - 32px));
+  margin: 0 auto 100px;
 }
 
 .brochure-carousel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  max-width: 800px;
+  width: 100%;
   margin: 0 auto;
   position: relative;
 }
 
-.carousel-slide-container {
-  flex: 1;
-  position: relative;
-  border-radius: 20px;
+.brochure-viewport {
+  width: 100%;
   overflow: hidden;
-  box-shadow: 0 10px 40px rgba(0,0,0,0.08);
-  border: 1px solid var(--color-border);
-  background-color: #ffffff;
-  min-height: 540px;
+  padding: 22px 0;
+  border: 1px solid rgba(75, 16, 42, .10);
+  border-radius: 26px;
+  background: linear-gradient(135deg, #fffdfb 0%, #f9eee8 100%);
+  box-shadow: 0 22px 60px rgba(75, 16, 42, .08);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+}
+
+.brochure-track {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: max-content;
+  animation: brochure-scroll 34s linear infinite;
+  will-change: transform;
+}
+
+.brochure-viewport:hover .brochure-track {
+  animation-play-state: paused;
+}
+
+.brochure-slide-container {
+  flex: 0 0 clamp(250px, 27vw, 360px);
+  width: clamp(250px, 27vw, 360px);
+  height: clamp(270px, 30vw, 380px);
+  margin: 0;
+  overflow: hidden;
+  padding: 10px;
+  border: 1px solid rgba(75, 16, 42, .10);
+  border-radius: 20px;
+  background: rgba(255,255,255,.9);
+  box-shadow: 0 12px 30px rgba(75, 16, 42, .10);
 }
 
 .brochure-slide-img {
-  width: 100%;
-  height: auto;
   display: block;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-  transition: opacity 0.28s ease;
+  object-position: center;
+  border-radius: 13px;
 }
 
-.brochure-slide-img.loading {
-  opacity: 0;
+@keyframes brochure-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
 }
 
-.brochure-slide-img.loaded {
-  opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  .brochure-track { animation-play-state: paused; }
 }
-
-.brochure-slide-skeleton {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: 20px;
-}
-
-.slide-badge {
-  position: absolute;
-  bottom: 20px;
-  right: 20px;
-  background-color: rgba(18, 16, 14, 0.75);
-  backdrop-filter: blur(4px);
-  color: #ffffff;
-  padding: 6px 14px;
-  border-radius: 30px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-}
-
-.carousel-btn {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background-color: var(--color-card-bg);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.04);
-  transition: all 0.2s ease;
-  user-select: none;
-}
-
-.carousel-btn:hover {
-  border-color: var(--color-gold);
-  color: var(--color-gold);
-  transform: scale(1.05);
-}
-
-.carousel-dots {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 24px;
-}
-
-.carousel-dots .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--color-border);
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.carousel-dots .dot.active {
-  background-color: var(--color-gold);
-  width: 24px;
-  border-radius: 4px;
-}
-
 /* Calculator Section Styling */
 .calculator-section {
   margin-bottom: 100px;
@@ -698,17 +657,27 @@
 }
 
 @media (max-width: 768px) {
-  .carousel-btn {
-    width: 40px;
-    height: 40px;
-  }
-  
-  .brochure-carousel {
-    gap: 12px;
+  .brochure-carousel-wrapper {
+    width: calc(100vw - 24px);
+    margin-bottom: 72px;
   }
 
-  .carousel-slide-container {
-    min-height: 420px;
+  .brochure-viewport {
+    padding: 14px 0;
+    border-radius: 20px;
+  }
+
+  .brochure-track {
+    gap: 12px;
+    animation-duration: 28s;
+  }
+
+  .brochure-slide-container {
+    flex-basis: 72vw;
+    width: 72vw;
+    height: 300px;
+    padding: 8px;
+    border-radius: 16px;
   }
   
   .form-grid {
@@ -737,8 +706,10 @@
     border-bottom: 1px solid var(--color-border);
   }
 
-  .carousel-slide-container {
-    min-height: 280px;
+  .brochure-slide-container {
+    flex-basis: 78vw;
+    width: 78vw;
+    height: 270px;
   }
   
   .calculator-controls, .calculator-results {

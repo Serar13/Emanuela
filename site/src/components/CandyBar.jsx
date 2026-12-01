@@ -22,8 +22,6 @@ export default function CandyBar() {
   });
   const [cmsItems, setCmsItems] = useState([]);
 
-  // Carousel state
-  const [currentSlide, setCurrentSlide] = useState(0);
   const brochureSlides = useMemo(() => ([
     candyConfig.slide1 || '/images/candy-bar-01.png',
     candyConfig.slide2 || '/images/candy-bar-02.png',
@@ -117,42 +115,12 @@ export default function CandyBar() {
     ? cmsItems.map((item) => ({ ...item, price: `${Number(item.price || 0).toFixed(2)} RON`, desc: item.description || '', image: item.imageUrl || '' }))
     : fallbackMenuItems, [cmsItems, fallbackMenuItems]);
 
-  const [brochureReady, setBrochureReady] = useState(() => isImagePreloaded(brochureSlides[0]));
-  const [loadedSlides, setLoadedSlides] = useState(
-    () => new Set(brochureSlides.map((src, index) => (isImagePreloaded(src) ? index : null)).filter((value) => value !== null))
-  );
   const [loadedCatalogImages, setLoadedCatalogImages] = useState(
     () => new Set(menuItems.map((item) => item.image).filter((src) => isImagePreloaded(src)))
   );
 
   useEffect(() => {
     let isMounted = true;
-
-    const markSlideLoaded = (index) => {
-      if (!isMounted) return;
-      setLoadedSlides((prev) => {
-        if (prev.has(index)) return prev;
-        const next = new Set(prev);
-        next.add(index);
-        return next;
-      });
-      if (index === 0) {
-        setBrochureReady(true);
-      }
-    };
-
-    brochureSlides.forEach((src, index) => {
-      const img = new Image();
-      img.decoding = 'async';
-      img.onload = () => markSlideLoaded(index);
-      img.onerror = () => markSlideLoaded(index);
-      img.src = src;
-    });
-
-    preloadImages([brochureSlides[0], brochureSlides[1], brochureSlides[brochureSlides.length - 1]], 5000)
-      .then(() => {
-        if (isMounted) setBrochureReady(true);
-      });
 
     menuItems.forEach((item) => {
       const img = new Image();
@@ -179,16 +147,6 @@ export default function CandyBar() {
       isMounted = false;
     };
   }, [brochureSlides, menuItems]);
-
-  // Carousel handlers
-  const nextSlide = () => {
-    setCurrentSlide((prev) => (prev + 1) % brochureSlides.length);
-  };
-  const prevSlide = () => {
-    setCurrentSlide((prev) => (prev - 1 + brochureSlides.length) % brochureSlides.length);
-  };
-
-  const currentSlideLoaded = loadedSlides.has(currentSlide);
 
   // Public Candy Bar pricing from laboratorEmanuela.ro. The final quote may
   // change after the event theme, transport and presentation are confirmed.
@@ -293,35 +251,23 @@ Oferta finală se confirmă după stabilirea produselor, decorului și transport
             {pick('Răsfoiește paginile ofertei noastre pentru a vizualiza recomandările și decorurile noastre.', 'Flip through our catalog pages to see event decorations and setups.', 'Lapozd át ajánlatunk oldalait, és nézd meg dekorációs és tálalási ötleteinket.')}
           </p>
           
-          <div className="brochure-carousel">
-            <button className="carousel-btn prev" onClick={prevSlide} aria-label="Previous slide">⟨</button>
-            <div className="carousel-slide-container">
-              {(!brochureReady || !currentSlideLoaded) && (
-                <div className="brochure-slide-skeleton skeleton" aria-hidden="true" />
-              )}
-              <img 
-                src={brochureSlides[currentSlide]} 
-                alt={`Brochure Page ${currentSlide + 1}`} 
-                className={`brochure-slide-img ${brochureReady && currentSlideLoaded ? 'loaded' : 'loading'}`}
-                loading="eager"
-                fetchPriority={currentSlide === 0 ? 'high' : 'auto'}
-                decoding="async"
-              />
-              <div className="slide-badge">
-                {currentSlide + 1} / {brochureSlides.length}
+          <div className="brochure-carousel" aria-label="Galerie Candy Bar cu derulare continuă">
+            <div className="brochure-viewport">
+              <div className="brochure-track">
+                {[...brochureSlides, ...brochureSlides].map((slide, index) => (
+                  <figure className="brochure-slide-container" key={`${slide}-${index}`}>
+                    <img
+                      src={slide}
+                      alt={index < brochureSlides.length ? `Imagine Candy Bar ${index + 1}` : ''}
+                      className="brochure-slide-img"
+                      loading={index < 3 ? 'eager' : 'lazy'}
+                      fetchPriority={index === 0 ? 'high' : 'auto'}
+                      decoding="async"
+                    />
+                  </figure>
+                ))}
               </div>
             </div>
-            <button className="carousel-btn next" onClick={nextSlide} aria-label="Next slide">⟩</button>
-          </div>
-          
-          <div className="carousel-dots">
-            {brochureSlides.map((_, index) => (
-              <span 
-                key={index} 
-                className={`dot ${currentSlide === index ? 'active' : ''}`}
-                onClick={() => setCurrentSlide(index)}
-              ></span>
-            ))}
           </div>
         </div>
 

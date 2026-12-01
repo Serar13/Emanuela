@@ -7,9 +7,6 @@ export default function Header() {
   const {
     cartCount,
     setIsCartOpen,
-    theme,
-    canToggleTheme,
-    toggleTheme,
     language,
     setLanguage,
     t,
@@ -19,6 +16,7 @@ export default function Header() {
 
   const location = useLocation();
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
   const handleLogoClick = (e) => {
@@ -60,12 +58,59 @@ export default function Header() {
     setLangDropdownOpen(false);
   };
 
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+
+  const navigation = [
+    { to: '/meniu', label: t('navMenu') },
+    { to: '/candy-bar', label: t('navCandyBar') },
+    { to: '/despre-noi', label: t('navAbout') },
+    { to: '/jurnal', label: 'Jurnal' },
+    { to: '/contact', label: t('navContact') },
+  ];
+
   return (
-    <header className={`main-header ${scrolled ? 'scrolled' : ''}`}>
-      <div className="header-container">
-        {/* Left Side: Language Selector */}
+    <>
+      <header className={`main-header ${scrolled ? 'scrolled' : ''}`}>
+        <div className="header-container">
         <div className="header-left">
-          {/* Language Selector Dropdown */}
+          <nav className="header-navigation" aria-label="Navigație principală">
+            {navigation.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`header-nav-link ${location.pathname === item.to ? 'active' : ''}`}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+
+          <button
+            type="button"
+            className={`mobile-menu-toggle ${mobileMenuOpen ? 'is-open' : ''}`}
+            onClick={() => setMobileMenuOpen((isOpen) => !isOpen)}
+            aria-label={mobileMenuOpen ? 'Închide meniul' : 'Deschide meniul'}
+            aria-expanded={mobileMenuOpen}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        {/* Brand */}
+        <div className="brand-logo-area">
+          <Link to="/" className="logo-link" onClick={handleLogoClick}>
+            <img
+              src="/images/logo-emanuela.webp"
+              alt="Laborator Emanuela"
+              className="logo-img"
+            />
+            <span className="brand-title">LABORATOR EMANUELA</span>
+          </Link>
+        </div>
+
+        <div className="header-right">
           <div className="lang-selector-wrapper">
             <button 
               className="lang-selector-btn" 
@@ -95,44 +140,14 @@ export default function Header() {
               </ul>
             )}
           </div>
-        </div>
 
-        {/* Center: Brand Logo & Name */}
-        <div className="brand-logo-area">
-          <Link to="/" className="logo-link" onClick={handleLogoClick}>
-            <img
-              src="/images/logo-emanuela.webp"
-              alt="Laborator Emanuela"
-              className="logo-img"
-            />
-            <span className="brand-title">LABORATOR EMANUELA</span>
-          </Link>
-        </div>
-
-        {/* Right Side: Theme Selector & Cart */}
-        <div className="header-right">
-
-          {/* Theme Switcher Button */}
-          {canToggleTheme && (
-            <button 
-              className="theme-toggle-btn"
-              onClick={toggleTheme}
-              aria-label={theme === 'light' ? t('headerThemeAriaLight') : t('headerThemeAriaDark')}
-              title={theme === 'light' ? t('headerThemeLight') : t('headerThemeDark')}
-            >
-              {theme === 'light' ? '🌙' : '☀️'}
-            </button>
-          )}
-
-          {/* User Profile / Auth trigger */}
           {currentUser ? (
             <Link 
               to="/profil" 
               className="user-profile-btn"
               title={currentUser.name || t('headerProfile')}
             >
-              <span className="profile-btn-icon">👤</span>
-              <span className="profile-btn-text">{currentUser.name.split(' ')[0]}</span>
+              <svg className="profile-btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
             </Link>
           ) : (
             <button 
@@ -140,25 +155,41 @@ export default function Header() {
               onClick={() => setShowAuthModal(true)}
               title={t('headerLoginTitle')}
             >
-              <span className="profile-btn-icon">🔑</span>
-              <span className="profile-btn-text">{t('headerLogin')}</span>
+              <svg className="profile-btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
             </button>
           )}
 
-          {/* Cart Icon trigger */}
           <button 
             className="cart-trigger-btn" 
             onClick={() => setIsCartOpen(true)}
             aria-label={t('headerCartAria')}
           >
-            <span className="cart-icon">🛒</span>
-            <span className="cart-label">{t('cartLabel')}</span>
+            <svg className="cart-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h2.2l2.1 10.2a1 1 0 0 0 1 .8h8.4a1 1 0 0 0 1-.76L19.5 8H6.1" /><circle cx="9.5" cy="19" r="1.4" /><circle cx="16.5" cy="19" r="1.4" /></svg>
             {cartCount > 0 && (
               <span className="cart-badge">{cartCount}</span>
             )}
           </button>
+
         </div>
-      </div>
-    </header>
+        </div>
+      </header>
+
+      <nav className={`mobile-menu-panel ${mobileMenuOpen ? 'is-open' : ''}`} aria-label="Navigație mobilă">
+        {navigation.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            className={`mobile-menu-link ${location.pathname === item.to ? 'active' : ''}`}
+            aria-current={location.pathname === item.to ? 'page' : undefined}
+            onClick={closeMobileMenu}
+          >
+            {item.label}
+          </Link>
+        ))}
+        <Link to="/meniu" className="mobile-menu-link mobile-menu-cta" onClick={closeMobileMenu}>
+          {t('navReservations')}
+        </Link>
+      </nav>
+    </>
   );
 }

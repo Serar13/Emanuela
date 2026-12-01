@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
+import { SeasonalSplashArt, SeasonalSplashLine } from './SeasonalTheme';
 import './SplashScreen.css';
 
 const LOGO = '/images/logo-emanuela.webp';
@@ -78,6 +79,7 @@ export default function SplashScreen({ onDone }) {
       onClick={skip}
     >
       <div className="cch-splash-bg" aria-hidden="true" />
+      <SeasonalSplashArt />
 
       <div className="cch-splash-stage">
         <div className="cch-brand-lockup">
@@ -92,6 +94,7 @@ export default function SplashScreen({ onDone }) {
           <div className="cch-brand-wordmark">
             <span className="cch-brand-name">LABORATOR EMANUELA</span>
             <span className="cch-brand-tagline">Lingurițe de bunătate</span>
+            <SeasonalSplashLine />
             <span className="cch-brand-underline" aria-hidden="true" />
           </div>
         </div>

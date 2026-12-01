@@ -81,7 +81,7 @@ export default function LoyaltyScreen() {
       stampItems.push(
         <View key={i} style={[styles.stampSlot, isStamped && styles.stampSlotActive]}>
           {isStamped ? (
-            <Ionicons name="pizza" size={28} color={colors.bg} />
+            <Ionicons name="ice-cream" size={28} color={colors.bg} />
           ) : (
             <Text style={styles.stampNumber}>{i + 1}</Text>
           )}

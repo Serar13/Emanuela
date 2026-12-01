@@ -72,13 +72,8 @@ p {
 
 /* Header & Nav */
 .proposal-nav {
-  background-color: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: #ffffff;
   border-bottom: 1px solid var(--color-border);
-  position: sticky;
-  top: 0;
-  z-index: 100;
   padding: 16px 0;
 }
 
@@ -648,8 +643,8 @@ p {
 
 /* Social Media Comparative Section */
 .social-section {
-  padding: 60px 0;
-  background-color: #ffffff;
+  padding: 72px 0;
+  background: linear-gradient(180deg, #fff 0%, #fff8f2 100%);
   border-top: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
   margin-bottom: 60px;
@@ -657,11 +652,22 @@ p {
 
 .social-header {
   text-align: center;
-  margin-bottom: 48px;
+  max-width: 680px;
+  margin: 0 auto 42px;
+}
+
+.section-eyebrow {
+  display: inline-block;
+  margin-bottom: 10px;
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .social-header h2 {
-  font-size: 32px;
+  font-size: 34px;
   margin-bottom: 12px;
 }
 
@@ -675,13 +681,14 @@ p {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 24px;
+  align-items: stretch;
 }
 
 .social-card {
-  background-color: var(--color-bg);
+  background-color: rgba(255, 255, 255, 0.86);
   border: 1px solid var(--color-border);
   border-radius: 16px;
-  padding: 40px;
+  padding: 32px;
   position: relative;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
@@ -693,24 +700,10 @@ p {
   border-color: var(--color-border-focus);
 }
 
-.social-card.highlighted {
+.social-card--included {
   border-color: var(--color-primary);
   background-color: var(--color-card);
-  box-shadow: var(--shadow-xl);
-}
-
-.social-card.highlighted::before {
-  content: 'RECOMANDAT';
-  position: absolute;
-  top: -12px;
-  right: 24px;
-  background-color: var(--color-primary);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 12px;
-  border-radius: 99px;
-  letter-spacing: 0.05em;
+  box-shadow: 0 14px 34px rgba(233, 45, 121, 0.1);
 }
 
 .social-card h3 {
@@ -719,7 +712,7 @@ p {
 }
 
 .social-card .monthly-price {
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 800;
   color: var(--color-text-main);
   margin-bottom: 24px;
@@ -729,6 +722,11 @@ p {
   font-size: 15px;
   font-weight: 500;
   color: var(--color-text-light);
+}
+
+.social-card-note {
+  color: var(--color-text-main) !important;
+  font-size: 23px !important;
 }
 
 /* Social media features */
@@ -753,7 +751,7 @@ p {
   flex-shrink: 0;
 }
 
-.social-card.highlighted .social-features li svg {
+.social-card--included .social-features li svg {
   color: var(--color-primary);
 }
 
@@ -1242,11 +1240,37 @@ p {
 }
 
 @media (max-width: 768px) {
-  .hero-section { padding: 60px 0 30px; }
-  .hero-section h1 { font-size: 32px; }
-  .hero-subtitle { font-size: 16px; }
+  .proposal-container { padding: 0 18px; }
+  .proposal-nav { padding: 12px 0; }
+  .nav-logo { height: 36px !important; }
+  .hero-section { padding: 42px 0 26px; }
+  .hero-section h1 { font-size: 31px; line-height: 1.12; }
+  .hero-subtitle { font-size: 16px; margin-bottom: 22px; }
+  .demo-banner { margin-top: 24px; padding: 20px 16px; }
+  .demo-banner-link { width: 100%; justify-content: center; min-height: 44px; }
+  .accelerator-card { padding: 24px 20px; border-radius: 16px; }
+  .accelerator-card h2 { font-size: 28px; }
+  .accelerator-card p.intro-text { margin-bottom: 24px; }
+  .pricing-grid { gap: 16px; margin-bottom: 44px; }
+  .plan-card { order: -1; }
+  .pricing-card { padding: 24px; border-radius: 16px; }
+  .pricing-card h3 { font-size: 21px; }
+  .features-list li { font-size: 14px; line-height: 1.45; }
+  .social-section { padding: 48px 0; margin-bottom: 44px; }
+  .social-header { margin-bottom: 28px; }
+  .social-header h2 { font-size: 28px; line-height: 1.18; }
+  .social-header p { font-size: 15px; }
+  .social-card { padding: 24px; border-radius: 16px; }
+  .social-card .monthly-price { font-size: 26px; margin-bottom: 18px; }
+  .social-features { margin-bottom: 22px; }
+  .social-features li { font-size: 14px; margin-bottom: 10px; }
+  .sneak-peek-container { padding: 22px 18px; }
+  .sneak-peek-text-box h2 { font-size: 27px; }
+  .phone-mockup { width: min(280px, 100%); height: 570px; border-radius: 34px; }
+  .cta-section { padding: 28px 20px; }
+  .cta-section h2 { font-size: 27px; }
   .cta-buttons-group { flex-direction: column; width: 100%; gap: 12px; }
-  .btn { width: 100%; }
+  .btn { width: 100%; min-height: 48px; }
   .nav-flex { flex-direction: column; gap: 16px; text-align: center; }
   .step-row { flex-direction: column; gap: 12px; }
   .custom-configurator { padding: 22px 16px; }
@@ -1260,6 +1284,14 @@ p {
   .custom-configurator-foot { flex-direction: column; align-items: stretch; }
   .custom-configurator-cta { text-align: center; }
   .ownership-note { align-items: flex-start; }
+}
+
+@media (max-width: 390px) {
+  .proposal-container { padding: 0 14px; }
+  .hero-section h1 { font-size: 28px; }
+  .accelerator-card, .pricing-card, .social-card { padding: 20px 18px; }
+  .phone-mockup { width: 264px; height: 540px; }
+  .phone-lockscreen, .phone-splash-screen { border-radius: 26px; }
 }
 
 /* Phone Mockup Lockscreen Simulator */

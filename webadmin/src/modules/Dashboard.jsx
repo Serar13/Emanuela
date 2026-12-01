@@ -14,14 +14,12 @@ const isToday = (ts) => {
 
 export default function Dashboard() {
   const { rows: orders, loading: lo } = useCollection(COLLECTIONS.ORDERS);
-  const { rows: reservations, loading: lr } = useCollection(COLLECTIONS.RESERVATIONS);
 
   const stats = useMemo(() => {
     const active = orders.filter((o) => o.status !== "cancelled");
     const totalSales = active.reduce((s, o) => s + (Number(o.total) || 0), 0);
     const ordersToday = orders.filter((o) => isToday(o.createdAt)).length;
     const pending = orders.filter((o) => o.status === "pending").length;
-    const activeReservations = reservations.filter((r) => r.status === "pending" || r.status === "confirmed").length;
 
     const bySource = active.reduce(
       (acc, o) => {
@@ -44,12 +42,12 @@ export default function Dashboard() {
       .slice(0, 5);
 
     const recentOrders = [...orders].sort((a, b) => millis(b.createdAt) - millis(a.createdAt)).slice(0, 5);
-    const recentReservations = [...reservations].sort((a, b) => millis(b.createdAt) - millis(a.createdAt)).slice(0, 5);
+    const readyForPickup = orders.filter((o) => o.status === "ready" && o.fulfillmentType === "pickup").length;
 
-    return { totalSales, ordersToday, pending, activeReservations, bySource, topProducts, recentOrders, recentReservations };
-  }, [orders, reservations]);
+    return { totalSales, ordersToday, pending, readyForPickup, bySource, topProducts, recentOrders };
+  }, [orders]);
 
-  if (lo || lr) return <Loading />;
+  if (lo) return <Loading />;
 
   return (
     <div className="module dashboard">
@@ -57,10 +55,10 @@ export default function Dashboard() {
         <StatCard label="Vânzări totale" value={formatMoney(stats.totalSales)} />
         <StatCard label="Comenzi azi" value={stats.ordersToday} />
         <StatCard label="Comenzi în așteptare" value={stats.pending} />
-        <StatCard label="Rezervări active" value={stats.activeReservations} />
+        <StatCard label="Gata de ridicare" value={stats.readyForPickup} />
       </div>
 
-      <div className="dash-grid">
+      <div className="dash-grid dash-grid-single">
         <div className="card">
           <h3>Venituri pe sursă</h3>
           <div className="source-bars">
@@ -108,25 +106,6 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="card">
-          <h3>Rezervări recente</h3>
-          {stats.recentReservations.length === 0 ? (
-            <p className="muted">Nicio rezervare.</p>
-          ) : (
-            <table className="admin-table compact">
-              <tbody>
-                {stats.recentReservations.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.customerName || "—"}</td>
-                    <td>{r.date} {r.time}</td>
-                    <td>{r.guests} pers.</td>
-                    <td><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
       </div>
     </div>
   );

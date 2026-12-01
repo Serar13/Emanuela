@@ -6,7 +6,6 @@ import { Loading, formatMoney } from "../components/ui";
 export default function Statistics() {
   const { rows: locations, loading: locsLoading } = useCollection(COLLECTIONS.LOCATIONS);
   const { rows: orders, loading: ordersLoading } = useCollection(COLLECTIONS.ORDERS);
-  const { rows: reservations, loading: resLoading } = useCollection(COLLECTIONS.RESERVATIONS);
   const { rows: events, loading: eventsLoading } = useCollection(COLLECTIONS.OFFER_REQUESTS);
   const { rows: reviews, loading: reviewsLoading } = useCollection(COLLECTIONS.REVIEWS);
 
@@ -14,11 +13,11 @@ export default function Statistics() {
   const [period, setPeriod] = useState("all");
   const [referenceTime] = useState(() => Date.now());
 
-  const loading = locsLoading || ordersLoading || resLoading || eventsLoading || reviewsLoading;
+  const loading = locsLoading || ordersLoading || eventsLoading || reviewsLoading;
 
   // Filter items by location and period
   const stats = useMemo(() => {
-    if (!orders || !reservations) return null;
+    if (!orders) return null;
 
     const filterByDate = (dateVal) => {
       if (period === "all" || !dateVal) return true;
@@ -37,35 +36,28 @@ export default function Statistics() {
       return matchLoc && matchDate;
     });
 
-    // Filter reservations
-    const filteredReservations = reservations.filter((r) => {
-      const matchLoc = selectedLocation === "all" || r.storeId === selectedLocation || r.locationId === selectedLocation;
-      const matchDate = filterByDate(r.date || r.createdAt);
-      return matchLoc && matchDate;
-    });
-
     // Calculations
     const totalRevenue = filteredOrders
       .filter((o) => o.status !== "cancelled")
       .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
-    const completedOrders = filteredOrders.filter((o) => o.status === "delivered" || o.status === "ready").length;
+    const completedOrders = filteredOrders.filter((o) => o.status === "completed" || o.status === "delivered").length;
     const avgOrderValue = filteredOrders.length ? totalRevenue / (filteredOrders.length || 1) : 0;
 
-    const totalGuests = filteredReservations.reduce((sum, r) => sum + (Number(r.guests) || Number(r.persons) || 2), 0);
-    const confirmedReservations = filteredReservations.filter((r) => r.status === "confirmed").length;
+    const pickupOrders = filteredOrders.filter((o) => o.fulfillmentType === "pickup");
+    const readyForPickup = pickupOrders.filter((o) => o.status === "ready").length;
 
     // Per-location breakdown for all locations
     const locBreakdown = (locations || []).map((loc) => {
       const locOrders = orders.filter((o) => o.storeId === loc.id || o.locationId === loc.id);
       const locRev = locOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-      const locRes = reservations.filter((r) => r.storeId === loc.id || r.locationId === loc.id);
+      const locPickup = locOrders.filter((o) => o.fulfillmentType === "pickup");
       return {
         id: loc.id,
         name: loc.name?.replace("Laborator Emanuela ", "") || loc.id,
         revenue: locRev,
         ordersCount: locOrders.length,
-        reservationsCount: locRes.length
+        pickupCount: locPickup.length
       };
     });
 
@@ -94,8 +86,7 @@ export default function Statistics() {
       : "5.0";
 
     const uniqueClientsCount = new Set([
-      ...filteredOrders.map((o) => o.userId || o.customerName),
-      ...filteredReservations.map((r) => r.userId || r.customerName)
+      ...filteredOrders.map((o) => o.userId || o.customerName)
     ].filter(Boolean)).size;
 
     return {
@@ -103,16 +94,15 @@ export default function Statistics() {
       totalOrders: filteredOrders.length,
       completedOrders,
       avgOrderValue,
-      totalReservations: filteredReservations.length,
-      totalGuests,
-      confirmedReservations,
+      pickupOrders: pickupOrders.length,
+      readyForPickup,
       locBreakdown,
       topProducts,
       avgRating,
       totalEvents: events?.length || 0,
       totalUsers: uniqueClientsCount
     };
-  }, [orders, reservations, locations, events, reviews, selectedLocation, period, referenceTime]);
+  }, [orders, locations, events, reviews, selectedLocation, period, referenceTime]);
 
   if (loading || !stats) return <Loading />;
 
@@ -221,17 +211,17 @@ export default function Statistics() {
           </p>
         </div>
 
-        {/* Reservations */}
+        {/* Pickup orders */}
         <div style={{ background: "#ffffff", padding: "22px", borderRadius: "14px", border: "1px solid var(--border)", boxShadow: "0 2px 10px rgba(0,0,0,0.02)" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-            <span style={{ fontSize: "13px", fontWeight: "700", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Rezervări mese</span>
-            <span style={{ fontSize: "24px" }}>📅</span>
+            <span style={{ fontSize: "13px", fontWeight: "700", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Comenzi cu ridicare</span>
+            <span style={{ fontSize: "24px" }}>🏢</span>
           </div>
           <div style={{ fontSize: "28px", fontWeight: "800", color: "#24161a", letterSpacing: "-0.02em" }}>
-            {stats.totalReservations}
+            {stats.pickupOrders}
           </div>
           <p style={{ margin: "6px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-            Oaspeți estimați: <strong>{stats.totalGuests} persoane</strong>
+            Gata acum: <strong>{stats.readyForPickup} comenzi</strong>
           </p>
         </div>
 
@@ -287,7 +277,7 @@ export default function Statistics() {
 
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "var(--muted)" }}>
                     <span>{loc.ordersCount} comenzi</span>
-                    <span>{loc.reservationsCount} rezervări</span>
+                    <span>{loc.pickupCount} cu ridicare</span>
                   </div>
                 </div>
               );

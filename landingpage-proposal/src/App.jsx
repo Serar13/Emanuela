@@ -8,37 +8,13 @@ import {
   Zap,
   CheckCircle2,
   ExternalLink,
-  RotateCcw,
-  SlidersHorizontal,
-  BarChart3
+  RotateCcw
 } from 'lucide-react';
 import './App.css';
 
-const CUSTOM_PRICE_STEPS = [300, 400, 500, 600, 700];
-
-function getCustomPlan(budget) {
-  const plans = {
-    300: { name: 'Start Local', posts: 4, stories: 6, reels: 1, platforms: 1, shoots: 0, support: 'Moderare de bază' },
-    400: { name: 'Essential', posts: 6, stories: 8, reels: 1, platforms: 1, shoots: 0, support: 'Moderare de bază + programare conținut' },
-    500: { name: 'Social Focus', posts: 8, stories: 12, reels: 2, platforms: 2, shoots: 0, support: 'Community management 2 zile / săptămână' },
-    600: { name: 'Growth', posts: 10, stories: 14, reels: 2, platforms: 2, shoots: 1, support: 'Community management 3 zile / săptămână' },
-    700: { name: 'Growth Plus', posts: 10, stories: 16, reels: 3, platforms: 2, shoots: 1, support: 'Community management 3 zile / săptămână' }
-  };
-  return plans[budget] || plans[700];
-}
-
 export default function App() {
-  // Package Selection:
-  // - 'individual': Servicii la bucată
-  // - 'lite': Pachet Lite Accelerator (750 €/lună)
-  // - 'launch': Pachet Launch Accelerator (1000 €/lună, Recomandat)
-  const [activePackage, setActivePackage] = useState('launch');
-  const [customOpen, setCustomOpen] = useState(false);
-  const [customBudget, setCustomBudget] = useState(700);
-  const customPlan = getCustomPlan(customBudget);
-
-  // URL-ul site-ului demo creat deja pentru client (inlocuieste cu link-ul tau real)
-  const demoSiteUrl = "https://laboratoremanuela.ro/";
+  // URL-ul site-ului demo creat deja pentru client.
+  const demoSiteUrl = "https://laborator-emanuela.web.app/";
 
   // Simulatorul de Notificări Push & Aplicație Mobilă
   const [phoneState, setPhoneState] = useState('lock'); // 'lock' | 'splash'
@@ -260,55 +236,18 @@ export default function App() {
         </div>
       </header>
 
-      {/* INTERACTIVE TOGGLE SWITCH */}
-      <section className="toggle-switch-container">
-        <div className="toggle-pill toggle-pill-3way">
-          <div 
-            className="toggle-indicator toggle-indicator-3way" 
-            style={{
-              left: activePackage === 'individual' ? '5px' : activePackage === 'lite' ? 'calc(33.33% + 2px)' : 'calc(66.66% - 1px)',
-              width: 'calc(33.33% - 6px)',
-              backgroundColor: activePackage === 'individual' ? '#ffffff' : activePackage === 'lite' ? 'var(--color-primary-hover)' : 'var(--color-primary)',
-              boxShadow: activePackage === 'individual' ? 'var(--shadow-sm)' : '0 4px 12px rgba(59, 130, 246, 0.25)'
-            }}
-          />
-          
-          <div 
-            className={`toggle-option ${activePackage === 'individual' ? 'active' : ''}`}
-            onClick={() => setActivePackage('individual')}
-          >
-            Servicii la bucată
-          </div>
-          
-          <div 
-            className={`toggle-option recommended ${activePackage === 'lite' ? 'active' : ''}`}
-            onClick={() => setActivePackage('lite')}
-            style={{ color: activePackage === 'lite' ? '#ffffff' : '' }}
-          >
-            <span>Pachet Lite</span>
-            <span className="discount-badge" style={{ backgroundColor: '#10b981' }}>Salvezi 1200€</span>
-          </div>
-          
-          <div 
-            className={`toggle-option recommended ${activePackage === 'launch' ? 'active' : ''}`}
-            onClick={() => setActivePackage('launch')}
-            style={{ color: activePackage === 'launch' ? '#ffffff' : '' }}
-          >
-            <span>Pachet Launch</span>
-            <span className="discount-badge">Salvezi 1500€</span>
-          </div>
+      {/* INVESTMENT OVERVIEW */}
+      <section className="proposal-container" style={{ marginBottom: '80px' }}>
+        <h2 className="pricing-section-title">Investiție proiect</h2>
+        <div className="accelerator-card active">
+          <div className="card-top-tag"><Zap size={14} fill="currentColor" /><span>Ofertă premium, end-to-end</span></div>
+          <h2>12.000 EUR <span style={{ fontSize: '0.45em', fontWeight: 500 }}>total</span></h2>
+          <p className="intro-text">O investiție clară de 1.000 EUR / lună, timp de 12 luni, pentru lansarea unui ecosistem digital propriu: site, aplicație mobilă, webadmin, automatizări operaționale și un agent AI construit pe informațiile reale ale laboratorului.</p>
+          <div className="ownership-note"><CheckCircle2 size={18} /><span>Codul sursă, GitHub, Firebase, conturile de publicare și toate datele comerciale rămân în proprietatea Laborator Emanuela. Mentenanța tehnică este inclusă gratuit în primul an.</span></div>
         </div>
-      </section>
 
-      {/* DYNAMIC DEVELOPMENT PRICING SECTION */}
-      <section className="proposal-container" style={{ marginBottom: '20px' }}>
-        <h2 className="pricing-section-title">
-          {activePackage !== 'individual' ? "Faza 1: Dezvoltare Ecosistem Digital (Prețuri Pachet)" : "Dezvoltare Tehnică Servicii Individuale"}
-        </h2>
-        
-        <div className="pricing-grid">
-          {/* Card 1: Web Development */}
-          <div className={`pricing-card ${activePackage !== 'individual' ? 'accelerator-active' : ''}`}>
+        <div className="pricing-grid" style={{ marginTop: '24px' }}>
+          <div className="pricing-card accelerator-active">
             <div>
               <div className="card-header-icon">
                 <Globe size={24} />
@@ -332,12 +271,8 @@ export default function App() {
                   <span>Panou de administrare Firestore (produse, stocuri, rezervări)</span>
                 </li>
                 <li>
-                  <BarChart3 size={16} className="check-icon" />
-                  <span>Panou de rezultate: vânzări, comenzi, rezervări și sursa fiecărei comenzi</span>
-                </li>
-                <li>
                   <Check size={16} className="check-icon" />
-                  <span>Configurare SEO și performanță optimizată pentru mobil</span>
+                  <span>SEO tehnic și local: sitemap, date structurate, pagini de locație și Core Web Vitals</span>
                 </li>
                 <li>
                   <Check size={16} className="check-icon" />
@@ -346,30 +281,27 @@ export default function App() {
               </ul>
             </div>
             
-            <div className="card-price-container">
-              <div className="price-row">
-                {activePackage === 'individual' ? (
-                  <span className="price-main price-transition">500 €</span>
-                ) : activePackage === 'lite' ? (
-                  <>
-                    <span className="price-slash price-transition">500 €</span>
-                    <span className="price-main price-transition" style={{ color: 'var(--color-primary)' }}>300 €</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="price-slash price-transition">500 €</span>
-                    <span className="price-indicator-text price-transition">
-                      <CheckCircle2 size={14} /> Inclus în Pachetul Launch
-                    </span>
-                  </>
-                )}
-              </div>
-              <p style={{ fontSize: '13px', color: '#64748b', marginTop: '6px' }}>Plată unică, proprietate deplină a codului sursă.</p>
-            </div>
+            <div className="card-price-container"><span className="price-indicator-text"><CheckCircle2 size={14} /> Inclus în investiția totală</span></div>
           </div>
 
-          {/* Card 2: Mobile App Development */}
-          <div className={`pricing-card ${activePackage !== 'individual' ? 'accelerator-active' : ''}`}>
+          <div className="pricing-card accelerator-active plan-card">
+            <div>
+              <div className="card-header-icon">
+                <Zap size={24} />
+              </div>
+              <h3>Plan clar de lansare & mentenanță</h3>
+              <p className="card-desc">O ofertă fără tranșe ascunse, cu suport tehnic inclus pe durata primului an.</p>
+              <ul className="features-list">
+                <li><Check size={16} className="check-icon" /><span>12 rate lunare egale, de 1.000 EUR, pentru o investiție totală de 12.000 EUR</span></li>
+                <li><Check size={16} className="check-icon" /><span>Mentenanță gratuită 12 luni: monitorizare, actualizări tehnice și corecții de stabilitate</span></li>
+                <li><Check size={16} className="check-icon" /><span>Instruire pentru echipă și predarea accesurilor administrative</span></li>
+                <li><Check size={16} className="check-icon" /><span>Funcționalitățile noi, campaniile Ads și serviciile externe se aprobă separat, înainte de activare</span></li>
+              </ul>
+            </div>
+            <div className="card-price-container"><span className="price-indicator-text"><CheckCircle2 size={14} /> 1.000 EUR / lună, 12 luni</span></div>
+          </div>
+
+          <div className="pricing-card accelerator-active">
             <div>
               <div className="card-header-icon">
                 <Smartphone size={24} />
@@ -392,26 +324,28 @@ export default function App() {
                 </li>
                 <li>
                   <Check size={16} className="check-icon" />
-                  <span>Sistem de Notificări Push (anunțuri instantaneu pe ecranele clienților)</span>
+                  <span>Rezervări reale, notificări push securizate și fluxuri de fidelizare</span>
                 </li>
               </ul>
             </div>
-            
-            <div className="card-price-container">
-              <div className="price-row">
-                {activePackage === 'individual' ? (
-                  <span className="price-main price-transition">2.500 €</span>
-                ) : (
-                  <>
-                    <span className="price-slash price-transition">2.500 €</span>
-                    <span className="price-main price-transition" style={{ color: 'var(--color-primary)' }}>1.500 €</span>
-                  </>
-                )}
+            <div className="card-price-container"><span className="price-indicator-text"><CheckCircle2 size={14} /> Inclus în investiția totală</span></div>
+          </div>
+
+          <div className="pricing-card accelerator-active">
+            <div>
+              <div className="card-header-icon">
+                <Globe size={24} />
               </div>
-              <p style={{ fontSize: '13px', color: '#64748b', marginTop: '6px' }}>
-                {activePackage === 'individual' ? "Preț standard pentru dezvoltare aplicație dedicată. Codul și baza de date rămân ale clientului." : activePackage === 'lite' ? "Primești aplicația mobilă la preț redus de partener, cu acces la cod și baza de date." : "Primești site-ul web inclus + aplicația mobilă la preț redus, cu acces complet la cod, GitHub și Firebase."}
-              </p>
+              <h3>SEO, Măsurare & Conformitate</h3>
+              <p className="card-desc">Fundația tehnică necesară ca oamenii să poată găsi locațiile Emanuela, iar echipa să poată măsura ce funcționează.</p>
+              <ul className="features-list">
+                <li><Check size={16} className="check-icon" /><span>SEO tehnic: sitemap, robots.txt, meta title/description, canonical URL și date structurate LocalBusiness / Product / FAQ</span></li>
+                <li><Check size={16} className="check-icon" /><span>SEO local: locații, hărți, pagini locale și pregătire pentru Google Business Profile</span></li>
+                <li><Check size={16} className="check-icon" /><span>Google Analytics 4, Search Console și evenimente de conversie pentru cereri, comenzi și rezervări</span></li>
+                <li><Check size={16} className="check-icon" /><span>Cookie consent, pagini de confidențialitate, accesibilitate de bază și optimizare Core Web Vitals</span></li>
+              </ul>
             </div>
+            <div className="card-price-container"><span className="price-indicator-text"><CheckCircle2 size={14} /> Inclus în investiția totală</span></div>
           </div>
         </div>
       </section>
@@ -618,207 +552,69 @@ export default function App() {
         </div>
       </section>
 
-      {/* SOCIAL MEDIA comparative section */}
+      {/* SOCIAL MEDIA LAUNCH BONUS */}
       <section className="social-section">
         <div className="proposal-container">
           <div className="social-header">
-            <h2>Management Profesional Social Media</h2>
-            <p>Construim o comunitate activă și promovăm produsele Laborator Emanuela prin conținut video și imagini de înaltă calitate.</p>
+            <span className="section-eyebrow">Pe lângă platformă</span>
+            <h2>Ce este inclus, ce rămâne separat</h2>
+            <p>Oferta include lansarea, agentul AI și primul an de mentenanță. Costurile externe sunt afișate separat, ca să nu existe surprize.</p>
           </div>
 
           <div className="social-grid">
-            {/* Package 1: Social Growth */}
             <div className="social-card">
               <div>
-                <h3 style={{ color: 'var(--color-text-main)' }}>Pachetul Social Media Standard</h3>
-                <div className="monthly-price">750 €<span> / lună</span></div>
-                
+                <h3>8 reel-uri de promovare</h3>
+                <div className="monthly-price">Inclus<span> la lansare</span></div>
                 <ul className="social-features">
-                  <li>
-                    <Check size={16} />
-                    <span><strong>12 Postări / lună</strong> (grid, imagini editate profesional)</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span><strong>20 Stories / lună</strong> (promovare oferte, interacțiune)</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span>Copywriting personalizat, cercetare hashtags & scheduling</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span>Recomandări tematice de content lunar</span>
-                  </li>
-                  <li>
-                    <BarChart3 size={16} />
-                    <span>Raport lunar de performanță, cu rezultatele disponibile și în panoul de administrare</span>
-                  </li>
+                  <li><Check size={16} /><span>Concept, filmare și editare verticală pentru Instagram Reels și TikTok</span></li>
+                  <li><Check size={16} /><span>Cadre cu produse, laborator, locații, echipă și experiența din aplicație</span></li>
+                  <li><Check size={16} /><span>Texte, CTA-uri și versiuni pregătite pentru publicare</span></li>
                 </ul>
               </div>
-              
-              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '20px', fontSize: '13.5px', color: '#64748b' }}>
-                Ideal pentru menținerea unei imagini constante și curate în mediul online.
-              </div>
+              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '20px', fontSize: '13.5px', color: '#64748b' }}>Pachet one-time de lansare, inclus fără cost suplimentar în investiția de 12.000 EUR.</div>
             </div>
 
-            {/* Package 2: Social Growth + Content */}
-            <div className="social-card highlighted">
+            <div className="social-card social-card--included">
               <div>
-                <h3 style={{ color: 'var(--color-text-main)' }}>Pachetul Social Media + Content Creation</h3>
-                <div className="monthly-price" style={{ color: 'var(--color-primary)' }}>1.000 €<span> / lună</span></div>
-                
+                <h3>Agent AI pentru cereri și oferte</h3>
+                <div className="monthly-price">Inclus<span> în proiect</span></div>
                 <ul className="social-features">
-                  <li>
-                    <Check size={16} />
-                    <span><strong>24 Postări / lună</strong> (include grafici, carusele și materiale video)</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span><strong>30 - 40 Stories / lună</strong> (acoperire zilnică a activității)</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span>Copywriting dedicat, interacțiune cu comunitatea & setări campanii</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span><strong>Realizare conținut video original (Reels / TikTok)</strong></span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span><strong>PLUS: Apariții personale ale Alinei în videoclipuri</strong></span>
-                  </li>
-                  <li>
-                    <BarChart3 size={16} />
-                    <span>Raport lunar: vizualizări, interacțiuni, trafic, comenzi și rezervări</span>
-                  </li>
+                  <li><Check size={16} /><span>Asistent conversațional antrenat pe meniu, gramaje, locații, întrebări frecvente și reguli comerciale aprobate</span></li>
+                  <li><Check size={16} /><span>Calificare cereri de ofertă și transmitere structurată către webadmin</span></li>
+                  <li><Check size={16} /><span>Administrare conținut din webadmin, fără răspunsuri inventate sau prețuri hardcodate</span></li>
                 </ul>
               </div>
-              
-              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '20px', fontSize: '13.5px', color: 'var(--color-primary)' }}>
-                Focus pe video marketing (Reels/TikTok), trafic și rezultate măsurabile în locații și online.
-              </div>
+              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '20px', fontSize: '13.5px', color: 'var(--color-primary)' }}>Include implementarea inițială. Costurile de utilizare ale modelului AI se stabilesc transparent după volum.</div>
             </div>
 
-            {/* Package 3: Custom / Tailored */}
             <div className="social-card">
               <div>
-                <h3 style={{ color: 'var(--color-text-main)' }}>Pachet Personalizat (Custom)</h3>
-                <div className="monthly-price" style={{ fontSize: '26px', margin: '8px 0 24px', color: 'var(--color-text-main)' }}>
-                  Negociabil <span>/ la cerere</span>
-                </div>
-                
+                <h3>Costuri externe</h3>
+                <div className="monthly-price social-card-note">Aprobate<span> înainte de activare</span></div>
                 <ul className="social-features">
-                  <li>
-                    <Check size={16} />
-                    <span><strong>Volum flexibil de postări</strong> (adaptat nevoilor și bugetului)</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span><strong>Focalizare pe anumite rețele</strong> (ex. doar Instagram + TikTok)</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span>Administrare campanii de promovare (Ads) cu bugete variabile</span>
-                  </li>
-                  <li>
-                    <Check size={16} />
-                    <span>Servicii extra opționale (ședințe foto/video dedicate în locație)</span>
-                  </li>
+                  <li><Check size={16} /><span>Bugetele de Ads, comisioanele App Store / Google Play și serviciile terțe</span></li>
+                  <li><Check size={16} /><span>Mentenanța după primele 12 luni gratuite, dacă este dorită</span></li>
+                  <li><Check size={16} /><span>Conținut social lunar suplimentar, peste cele 8 reel-uri incluse</span></li>
                 </ul>
               </div>
-              
-              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '20px', fontSize: '13.5px', color: '#64748b' }}>
-                <p>Doriți o structură diferită? Simulați instant ce putem livra pentru bugetul dorit.</p>
-                <button
-                  type="button"
-                  className="custom-package-button"
-                  onClick={() => setCustomOpen((open) => !open)}
-                  aria-expanded={customOpen}
-                >
-                  <SlidersHorizontal size={16} />
-                  {customOpen ? 'Închide configuratorul' : 'Configurează pachetul'}
-                </button>
-              </div>
+              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '20px', fontSize: '13.5px', color: '#64748b' }}>Primul an de mentenanță tehnică este inclus. Orice cost recurent este aprobat în prealabil și raportat separat.</div>
             </div>
           </div>
-
-          {customOpen && (
-            <div className="custom-configurator">
-              <div className="custom-configurator-head">
-                <div>
-                  <span className="custom-configurator-kicker">Pachet {customPlan.name} · construit pe bugetul tău</span>
-                  <h3>Configurator Social Media</h3>
-                  <p>Trage sliderul și vezi imediat volumul lunar recomandat.</p>
-                </div>
-                <div className="custom-budget-value">
-                  <strong>{customBudget.toLocaleString('ro-RO')} €</strong>
-                  <span>/ lună</span>
-                </div>
-              </div>
-
-              <label className="custom-slider-label" htmlFor="custom-budget">
-                Alege una dintre cele 5 trepte de buget
-              </label>
-              <input
-                id="custom-budget"
-                className="custom-budget-slider"
-                type="range"
-                min="300"
-                max="700"
-                step="100"
-                value={customBudget}
-                onChange={(event) => setCustomBudget(Number(event.target.value))}
-                style={{ '--slider-progress': `${((customBudget - 300) / 400) * 100}%` }}
-              />
-              <div className="custom-price-steps" aria-label="Trepte de buget">
-                {CUSTOM_PRICE_STEPS.map((price) => (
-                  <button
-                    key={price}
-                    type="button"
-                    className={customBudget === price ? 'active' : ''}
-                    onClick={() => setCustomBudget(price)}
-                  >
-                    {price} €
-                  </button>
-                ))}
-              </div>
-
-              <div className="custom-deliverables-grid">
-                <div><strong>{customPlan.posts}</strong><span>postări</span></div>
-                <div><strong>{customPlan.stories}</strong><span>stories</span></div>
-                <div><strong>{customPlan.reels}</strong><span>Reels / TikTok</span></div>
-                <div><strong>{customPlan.platforms}</strong><span>platforme</span></div>
-              </div>
-
-              <div className="custom-plan-notes">
-                <span><Check size={15} /> {customPlan.shoots > 0 ? `${customPlan.shoots} ${customPlan.shoots === 1 ? 'sesiune' : 'sesiuni'} foto/video în locație` : 'Materiale furnizate de client + editare profesională'}</span>
-                <span><Check size={15} /> {customPlan.support}</span>
-                <span><BarChart3 size={15} /> Raport lunar cu vizualizări, interacțiuni, trafic, comenzi și rezervări</span>
-              </div>
-
-              <div className="custom-configurator-foot">
-                <p>Bugetul Ads este flexibil și se stabilește separat, în funcție de obiectivele campaniei.</p>
-                <a href="#contact-propunere" className="custom-configurator-cta">Discutăm configurația</a>
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
-      {/* FEATURED CARD: ACCELERATOR PACKAGE DETAILS */}
+      {/* DELIVERY ROADMAP */}
       <section className="proposal-container accelerator-focus-section">
-        <div className={`accelerator-card ${activePackage !== 'individual' ? 'active' : ''}`}>
+        <div className="accelerator-card active">
           <div className="card-top-tag">
             <Zap size={14} fill="currentColor" />
-            <span>Ofertă de lansare · Primele 6 luni</span>
+            <span>Structură de livrare propusă</span>
           </div>
           
-          <h2>{activePackage === 'lite' ? "Pachetul Complet: Lite Accelerator" : "Pachetul Complet: Launch Accelerator"}</h2>
+          <h2>De la demo la produs operațional</h2>
           <p className="intro-text">
-            O strategie în 3 etape concepută pentru a lansa rapid produsele Laborator Emanuela în mediul digital,
-            asigurând asistență tehnică completă și bugete controlate de promovare directă.
+            Livrăm o platformă utilizabilă de echipă, nu doar un concept vizual: funcții testate, date configurabile din webadmin și procese clare pentru lansare.
           </p>
 
           <div className="ownership-note">
@@ -831,26 +627,11 @@ export default function App() {
             <div className="step-row">
               <div className="step-badge">1</div>
               <div className="step-details">
-                <h4>Etapa 1: Dezvoltare & Configurare (Luna 1)</h4>
+                <h4>Etapa 1: Fundament & experiență digitală</h4>
                 <p>
-                  Dezvoltăm site-ul web de prezentare și aplicațiile mobile dedicate pentru iOS & Android. Integrăm portofelul 
-                  digital și sistemul de ștampile din baza de date Firestore. 
+                  Finalizăm site-ul premium, aplicația iOS/Android, webadmin-ul, catalogul administrabil și arhitectura Firebase securizată.
                 </p>
-                {activePackage === 'lite' && (
-                  <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>
-                    Cost Dezvoltare: 1.800 € plată unică (reducere de 1.200€ - Site: 300€ + App: 1.500€)
-                  </span>
-                )}
-                {activePackage === 'launch' && (
-                  <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>
-                    Cost Dezvoltare: 1.500 € plată unică (reducere de 1.500€ - Site: Inclus + App: 1.500€)
-                  </span>
-                )}
-                {activePackage === 'individual' && (
-                  <span className="step-pricing">
-                    Cost Dezvoltare: Conform serviciilor selectate (Site Web: 500€, Aplicatie: 2.500€)
-                  </span>
-                )}
+                <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>Plan de plată: 1.000 EUR / lună, timp de 12 luni</span>
               </div>
             </div>
 
@@ -858,25 +639,11 @@ export default function App() {
             <div className="step-row">
               <div className="step-badge">2</div>
               <div className="step-details">
-                <h4>Etapa 2: Oferta de Lansare (Primele 6 luni)</h4>
+                <h4>Etapa 2: Automatizări, AI și testare</h4>
                 <p>
-                  Pornim motoarele de marketing pentru ambele locații: Târgu Mureș și Câmpia Turzii. În primele 6 luni păstrăm prețul promoțional, investim 400€ lunar direct în Ads și includem gratuit mentenanța tehnică. Conturile de promovare și rezultatele campaniilor rămân complet vizibile clientului.
+                  Conectăm agentul AI la conținutul aprobat din webadmin, implementăm rezervările reale, fluxurile de ofertare și notificările push administrate server-side.
                 </p>
-                {activePackage === 'lite' && (
-                  <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>
-                    Abonament: 750 € / lună (Include 350€ servicii Socials + 400€ Buget Ads integrat + Mentenanță GRATUITĂ)
-                  </span>
-                )}
-                {activePackage === 'launch' && (
-                  <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>
-                    Abonament: 1.000 € / lună (Include 600€ servicii Socials + 400€ Buget Ads integrat + Mentenanță GRATUITĂ)
-                  </span>
-                )}
-                {activePackage === 'individual' && (
-                  <span className="step-pricing">
-                    Abonament: În funcție de serviciile contractate (Fără reduceri de pachet)
-                  </span>
-                )}
+                <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>Mentenanță tehnică inclusă gratuit în primul an</span>
               </div>
             </div>
 
@@ -884,25 +651,11 @@ export default function App() {
             <div className="step-row">
               <div className="step-badge">3</div>
               <div className="step-details">
-                <h4>Etapa 3: Continuitate & Scalare (Din luna 7)</h4>
+                <h4>Etapa 3: Lansare & conținut de promovare</h4>
                 <p>
-                  Trecem în faza de optimizare. Mentenanța de 100€ include monitorizare, remedierea erorilor și actualizări de compatibilitate pentru site și aplicație. Funcționalitățile complet noi se estimează separat.
+                  Publicăm platforma, predăm accesurile și livrăm cele 8 reel-uri de lansare. Urmărim perioada inițială pentru corecții de stabilizare și instruirea echipei.
                 </p>
-                {activePackage === 'lite' && (
-                  <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>
-                    Abonament: 1.250 € / lună (750€ Social Media + 400€ buget Ads + 100€ mentenanță tehnică)
-                  </span>
-                )}
-                {activePackage === 'launch' && (
-                  <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>
-                    Abonament: 1.500 € / lună (1.000€ Social Media full + 400€ buget Ads + 100€ mentenanță tehnică)
-                  </span>
-                )}
-                {activePackage === 'individual' && (
-                  <span className="step-pricing">
-                    Abonament: La cerere, conform serviciilor active
-                  </span>
-                )}
+                <span className="step-pricing" style={{ color: 'var(--color-primary)' }}>Total: 12.000 EUR, fără costuri de dezvoltare suplimentare</span>
               </div>
             </div>
           </div>

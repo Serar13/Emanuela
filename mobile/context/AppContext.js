@@ -13,6 +13,7 @@ import {
 } from 'firebase/auth';
 import {
   doc,
+  addDoc,
   setDoc,
   getDoc,
   updateDoc,
@@ -20,8 +21,7 @@ import {
   onSnapshot,
   collection,
   query,
-  orderBy,
-  limit,
+  where,
   serverTimestamp
 } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -36,11 +36,17 @@ import {
   createReservation,
   checkReservationConflict
 } from '../services/firestore';
+import { buildPickupQrPayload, createPickupCredentials } from '../services/orderVerification';
+import { registerForPushNotifications } from '../services/notificationService';
+import { PASSWORD_RESET_ACTION_SETTINGS } from '../services/passwordReset';
+import { DEFAULT_ORDER_SETTINGS, getDeliveryAvailability } from '../services/deliveryAvailability';
+import { DEFAULT_SEASONAL_CAMPAIGN } from '../services/seasonalCampaign';
 
 // Map a Firestore promotion doc to the shape the Offers UI expects.
 const mapPromotionToOffer = (p) => {
   const category = p.category || (p.exclusive ? 'secret' : 'flash');
   return {
+    ...p,
     id: p.id,
     title: p.title || '',
     desc: p.description || '',
@@ -64,6 +70,7 @@ const mapProduct = (p) => ({
   weight: p.weight || '',
   // Resolve seeded site assets to a public URL while preserving remote catalog images.
   imageUrl: p.imageUrl?.startsWith('/') ? `https://laborator-emanuela.web.app${p.imageUrl}` : (p.imageUrl || ''),
+  oldPrice: Number(p.oldPrice) || 0,
   availability: p.availability || 'available'
 });
 
@@ -116,16 +123,20 @@ export const THEME_COLORS = {
 
 const TRANSLATIONS = {
   ro: {
+    all: "Toate",
+    password: "Parolă",
     menu: "Meniu",
     aboutUsTitle: "Despre Noi",
     aboutUsText: "Laborator Emanuela s-a născut din dragostea pentru detaliu și pasiunea pentru prăjiturelele bine făcute. De la torturi elaborate pentru nunți și botezuri, până la prăjiturelele fine la pahar — fiecare comandă este pregătită cu grijă în laboratorul nostru din Târgu Mureș.\n\nNu facem compromisuri cu ingredientele: frișcă proaspătă, ciocolată de calitate și fructe naturale în fiecare produs.\n\nMotto-ul nostru: 'Lingurițe de bunătate!'",
     loyalty: "Fidelitate",
     reservations: "Rezervări",
+    orderPickup: "Comandă",
     profile: "Profil",
     offers: "Oferte",
     menuCatalog: "Catalog Meniu",
     loyaltyClub: "Club Fidelitate",
     bookTable: "Rezervă o Masă",
+    orderPickupTitle: "Comandă & Ridică",
     myWallet: "Portofelul Meu",
     exclusiveOffers: "Oferte Exclusive",
     profileTitle: "Profilul Meu",
@@ -211,16 +222,20 @@ const TRANSLATIONS = {
     lockedFeatureDesc: "Această secțiune este destinată clienților cu cont. Conectează-te sau creează un cont în câteva secunde!"
   },
   en: {
+    all: "All",
+    password: "Password",
     menu: "Menu",
     aboutUsTitle: "About Us",
     aboutUsText: "For almost 20 years, Laborator Emanuela has grown as a family business built around carefully prepared desserts and long-term customer relationships. Today, our products are available in Târgu Mureș and Câmpia Turzii, including the Emanuela Experience concept in central Târgu Mureș.\n\nWe create cakes, individual desserts and candy bars for everyday moments and special events. Our motto is: 'Sweet spoonfuls of goodness!'",
     loyalty: "Loyalty",
     reservations: "Bookings",
+    orderPickup: "Order",
     profile: "Profile",
     offers: "Offers",
     menuCatalog: "Menu Catalog",
     loyaltyClub: "Loyalty Club",
     bookTable: "Book a Table",
+    orderPickupTitle: "Order & Pick Up",
     myWallet: "My Wallet",
     exclusiveOffers: "Exclusive Offers",
     profileTitle: "My Profile",
@@ -306,16 +321,20 @@ const TRANSLATIONS = {
     lockedFeatureDesc: "This section is reserved for registered clients. Log in or create an account in seconds!"
   },
   hu: {
+    all: "Összes",
+    password: "Jelszó",
     menu: "Menü",
     aboutUsTitle: "Rólunk",
     aboutUsText: "A Laborator Emanuela közel 20 éve családi vállalkozásként fejlődik, gondosan készített desszertekre és tartós ügyfélkapcsolatokra építve. Termékeink ma Marosvásárhelyen és Aranyosgyéresen érhetők el, köztük a marosvásárhelyi Emanuela Experience koncepcióban.\n\nTortákat, egyedi desszerteket és candy bar kínálatot készítünk hétköznapokra és különleges eseményekre. Mottónk: 'Édes kanalak a boldogságért!'",
     loyalty: "Hűség",
     reservations: "Foglalások",
+    orderPickup: "Rendelés",
     profile: "Profil",
     offers: "Ajánlatok",
     menuCatalog: "Menü Katalógus",
     loyaltyClub: "Hűség Klub",
     bookTable: "Asztalfoglalás",
+    orderPickupTitle: "Rendelj és vedd át",
     myWallet: "Pénztárcám",
     exclusiveOffers: "Exkluzív Ajánlatok",
     profileTitle: "Profilom",
@@ -433,10 +452,16 @@ export const AppProvider = ({ children }) => {
         return 'Email sau parolă incorectă.';
       case 'auth/too-many-requests':
         return 'Contul a fost blocat temporar din cauza prea multor încercări eșuate.';
+      case 'auth/network-request-failed':
+        return 'Nu ne-am putut conecta la server. Verifică internetul și încearcă din nou.';
+      case 'auth/operation-not-allowed':
+        return 'Autentificarea cu email și parolă nu este disponibilă momentan.';
       default:
         return 'A apărut o eroare. Te rugăm să încerci din nou.';
     }
   };
+
+  const normalizeEmail = (email) => email.trim().toLowerCase();
 
   useEffect(() => {
     let unsubscribeSnapshot = null;
@@ -534,6 +559,19 @@ export const AppProvider = ({ children }) => {
     };
   }, []);
 
+  // Promotions are operational data: webadmin changes must reach the app immediately.
+  useEffect(() => {
+    const promotionsQuery = query(
+      collection(db, COLLECTIONS.PROMOTIONS),
+      where('active', '==', true)
+    );
+    return onSnapshot(
+      promotionsQuery,
+      (snapshot) => setOffers(snapshot.docs.map((item) => mapPromotionToOffer({ id: item.id, ...item.data() }))),
+      (error) => console.warn('Promotions listener failed:', error)
+    );
+  }, []);
+
   // 4. Loyalty Program State
   const [stamps, setStamps] = useState(0);
   const [vipPoints, setVipPoints] = useState(0);
@@ -542,6 +580,17 @@ export const AppProvider = ({ children }) => {
   // 5. Wallet & Balance State
   const [balance, setBalance] = useState(0);
   const [birthdayVoucherActive, setBirthdayVoucherActive] = useState(false);
+
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    let active = true;
+    registerForPushNotifications(user.uid)
+      .then((result) => {
+        if (active && !result.ok) console.info('[push]', result.reason);
+      })
+      .catch((error) => console.warn('[push] registration failed:', error));
+    return () => { active = false; };
+  }, [user?.uid]);
 
   // 6. Cart State
   const [cart, setCart] = useState([]);
@@ -559,6 +608,40 @@ export const AppProvider = ({ children }) => {
   const [productsLoading, setProductsLoading] = useState(true);
   const [offersLoading, setOffersLoading] = useState(true);
   const [locationsLoading, setLocationsLoading] = useState(true);
+  const [orderSettings, setOrderSettings] = useState(DEFAULT_ORDER_SETTINGS);
+  const [seasonalCampaign, setSeasonalCampaign] = useState(DEFAULT_SEASONAL_CAMPAIGN);
+
+  // Campania de sezon (Crăciun, Golden Ticket) se pornește/oprește live din webadmin.
+  useEffect(() => onSnapshot(
+    doc(db, COLLECTIONS.SITE_CONTENT, 'seasonalCampaign'),
+    (snapshot) => setSeasonalCampaign(snapshot.exists() ? { ...DEFAULT_SEASONAL_CAMPAIGN, ...snapshot.data() } : DEFAULT_SEASONAL_CAMPAIGN),
+    (error) => console.warn('Seasonal campaign listener failed:', error)
+  ), []);
+
+  // Operational settings are live so changes in webadmin take effect immediately.
+  useEffect(() => onSnapshot(
+    doc(db, COLLECTIONS.SITE_CONTENT, 'orderSettings'),
+    (snapshot) => {
+      setOrderSettings((current) => ({
+        ...current,
+        ...(snapshot.exists() ? snapshot.data() : {})
+      }));
+    },
+    (error) => console.warn('Order settings listener failed:', error)
+  ), []);
+
+  // Catalogul de produse e live: când staff-ul marchează „Epuizat”, se vede imediat în aplicație.
+  useEffect(() => onSnapshot(
+    collection(db, COLLECTIONS.PRODUCTS),
+    (snapshot) => {
+      const rows = snapshot.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((p) => p.active !== false)
+        .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
+      if (rows.length) setProducts(rows.map(mapProduct));
+    },
+    (error) => console.warn('Products listener failed:', error)
+  ), []);
 
   // Load global catalog data (products, promotions, locations) from Firestore.
   useEffect(() => {
@@ -613,36 +696,51 @@ export const AppProvider = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
 
   useEffect(() => {
-    let isInitial = true;
-    const q = query(
-      collection(db, COLLECTIONS.NOTIFICATIONS),
-      orderBy('createdAt', 'desc'),
-      limit(20)
-    );
+    if (!user?.uid) {
+      setNotifications([]);
+      return undefined;
+    }
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const rows = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-      setNotifications(rows);
+    const rowsByScope = { broadcast: [], personal: [] };
+    const initialScopes = new Set(['broadcast', 'personal']);
+    const publishRows = () => {
+      const unique = new Map([...rowsByScope.broadcast, ...rowsByScope.personal].map((row) => [row.id, row]));
+      const sorted = [...unique.values()].sort((a, b) => {
+        const aTime = a.createdAt?.toMillis?.() || 0;
+        const bTime = b.createdAt?.toMillis?.() || 0;
+        return bTime - aTime;
+      });
+      setNotifications(sorted.slice(0, 20));
+    };
+    const subscribe = (scope, notificationQuery) => onSnapshot(notificationQuery, (snapshot) => {
+      rowsByScope[scope] = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      publishRows();
 
-      if (!isInitial) {
+      if (!initialScopes.has(scope)) {
         snapshot.docChanges().forEach((change) => {
           if (change.type === 'added') {
             const data = change.doc.data();
-            Alert.alert(
-              `🔔 ${data.title || 'Notificare Nouă'}`,
-              data.body || '',
-              [{ text: 'Super!' }]
-            );
+            Alert.alert(`🔔 ${data.title || 'Notificare nouă'}`, data.body || '', [{ text: 'Am înțeles' }]);
           }
         });
       }
-      isInitial = false;
-    }, (err) => {
-      console.warn('Notifications listener warning:', err);
-    });
+      initialScopes.delete(scope);
+    }, (err) => console.warn(`Notifications listener warning (${scope}):`, err));
 
-    return () => unsubscribe();
-  }, []);
+    const unsubscribeBroadcast = subscribe('broadcast', query(
+      collection(db, COLLECTIONS.NOTIFICATIONS),
+      where('target', '==', 'all')
+    ));
+    const unsubscribePersonal = subscribe('personal', query(
+      collection(db, COLLECTIONS.NOTIFICATIONS),
+      where('userId', '==', user.uid)
+    ));
+
+    return () => {
+      unsubscribeBroadcast();
+      unsubscribePersonal();
+    };
+  }, [user?.uid]);
 
   // Translations helper
   const t = (key) => {
@@ -660,10 +758,9 @@ export const AppProvider = ({ children }) => {
       return false;
     }
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(auth, normalizeEmail(email), password);
       return true;
     } catch (err) {
-      console.error(err);
       Alert.alert(t('error'), getFriendlyError(err.code || err.message));
       return false;
     }
@@ -675,11 +772,11 @@ export const AppProvider = ({ children }) => {
       return false;
     }
     try {
-      await sendPasswordResetEmail(auth, email);
-      Alert.alert('Resetare Parolă', 'Un email de resetare a fost trimis pe adresa ta.');
+      auth.languageCode = language || 'ro';
+      await sendPasswordResetEmail(auth, normalizeEmail(email), PASSWORD_RESET_ACTION_SETTINGS);
+      Alert.alert('Verifică emailul', 'Dacă adresa este asociată unui cont, vei primi un link securizat pentru resetarea parolei.');
       return true;
     } catch (err) {
-      console.error(err);
       Alert.alert(t('error'), getFriendlyError(err.code || err.message));
       return false;
     }
@@ -727,7 +824,6 @@ export const AppProvider = ({ children }) => {
       }
       return true;
     } catch (err) {
-      console.error(err);
       Alert.alert(t('error'), getFriendlyError(err.code || err.message));
       return false;
     }
@@ -747,7 +843,6 @@ export const AppProvider = ({ children }) => {
       }
       return true;
     } catch (err) {
-      console.error(err);
       Alert.alert(t('error'), getFriendlyError(err.code || err.message));
       return false;
     }
@@ -767,7 +862,6 @@ export const AppProvider = ({ children }) => {
       }
       return true;
     } catch (err) {
-      console.error(err);
       Alert.alert(t('error'), getFriendlyError(err.code || err.message));
       return false;
     }
@@ -779,7 +873,8 @@ export const AppProvider = ({ children }) => {
       return false;
     }
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const normalizedEmail = normalizeEmail(email);
+      const userCredential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
       const firebaseUser = userCredential.user;
       
       const userDocRef = doc(db, 'users', firebaseUser.uid);
@@ -790,7 +885,7 @@ export const AppProvider = ({ children }) => {
 
       await setDoc(userDocRef, {
         name,
-        email,
+        email: normalizedEmail,
         phone,
         balance: balanceVal,
         vipPoints: vipPointsVal,
@@ -802,7 +897,6 @@ export const AppProvider = ({ children }) => {
       Alert.alert(t('connectOrRegister'), t('welcomeFamily'));
       return true;
     } catch (err) {
-      console.error(err);
       Alert.alert(t('error'), getFriendlyError(err.code || err.message));
       return false;
     }
@@ -983,14 +1077,19 @@ export const AppProvider = ({ children }) => {
 
   const placeOrder = async (amount, orderMeta = null) => {
     if (!auth.currentUser) return false;
+    if (orderMeta?.fulfillmentType === 'delivery' && !getDeliveryAvailability(orderSettings).isAvailable) {
+      Alert.alert('Livrarea este închisă', orderSettings.deliveryClosedMessage || DEFAULT_ORDER_SETTINGS.deliveryClosedMessage);
+      return false;
+    }
     try {
+      const pickupCredentials = await createPickupCredentials();
       const orderItems = (orderMeta?.items || cart).map((item) => ({
         productId: item.id || '',
         name: item.name || '',
         price: typeof item.price === 'number' ? item.price : Number(item.price) || 0,
         quantity: item.quantity || 1
       }));
-      await createOrder({
+      const orderId = await createOrder({
         userId: auth.currentUser.uid,
         customerName: user?.name || '',
         customerPhone: user?.phone || '',
@@ -1000,11 +1099,32 @@ export const AppProvider = ({ children }) => {
         fulfillmentType: orderMeta?.fulfillmentType || 'pickup',
         deliveryAddress: orderMeta?.deliveryAddress || null,
         paymentMethod: orderMeta?.paymentMethod || 'cash_pos',
+        paymentStatus: orderMeta?.paymentStatus || 'pending_on_delivery',
         items: orderItems,
+        pickupAt: orderMeta?.pickupAt || null,
+        scheduledPickupDate: orderMeta?.scheduledPickupDate || null,
+        isGiftSurprise: Boolean(orderMeta?.isGiftSurprise),
+        giftDetails: orderMeta?.isGiftSurprise ? (orderMeta?.giftDetails || null) : null,
+        campaignId: orderMeta?.campaignId || null,
+        subtotal: orderMeta?.subtotal ?? amount,
+        discountAmount: orderMeta?.discountAmount || 0,
+        promotionId: orderMeta?.promotionId || null,
+        promotionCode: orderMeta?.promotionCode || '',
+        promotionTitle: orderMeta?.promotionTitle || '',
+        promotionKind: orderMeta?.promotionKind || '',
+        promotionQuantity: orderMeta?.promotionQuantity || 0,
+        pickupCode: pickupCredentials.pickupCode,
+        verificationToken: pickupCredentials.verificationToken,
         total: amount,
         status: 'pending'
       });
-      return true;
+      if (!orderId) return false;
+      return {
+        id: orderId,
+        pickupCode: pickupCredentials.pickupCode,
+        verificationToken: pickupCredentials.verificationToken,
+        qrPayload: buildPickupQrPayload(orderId, pickupCredentials.verificationToken)
+      };
     } catch (error) {
       console.error('Error creating order:', error);
       return false;
@@ -1023,6 +1143,24 @@ export const AppProvider = ({ children }) => {
         status: newStatus,
         updatedAt: serverTimestamp()
       });
+      if (newStatus === 'ready') {
+        const orderSnapshot = await getDoc(orderRef);
+        const order = orderSnapshot.data();
+        if (order?.userId) {
+          await addDoc(collection(db, COLLECTIONS.NOTIFICATIONS), {
+            title: 'Comanda ta este gata! 🛍️',
+            body: `Comanda #${orderId.slice(0, 8)} poate fi ridicată din ${order.locationName || 'locația Emanuela selectată'}.`,
+            category: 'order_status',
+            targetScreen: 'OrderPickup',
+            target: 'user',
+            userId: order.userId,
+            orderId,
+            sentBy: user?.uid || 'staff',
+            status: 'sent',
+            createdAt: serverTimestamp()
+          });
+        }
+      }
       return true;
     } catch (err) {
       console.error('Error updating order status:', err);
@@ -1088,6 +1226,8 @@ export const AppProvider = ({ children }) => {
       products,
       categories,
       locations,
+      orderSettings,
+      seasonalCampaign,
       productsLoading,
       offersLoading,
       locationsLoading,

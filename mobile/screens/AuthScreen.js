@@ -29,6 +29,7 @@ export default function AuthScreen({ reason, onClose }) {
   const [activeTab, setActiveTab] = useState('login'); // 'login', 'register', or 'forgot'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
@@ -199,16 +200,33 @@ export default function AuthScreen({ reason, onClose }) {
           {activeTab !== 'forgot' && (
             <View style={styles.fieldContainer}>
               <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{t('password') || 'Parolă'}</Text>
-              <TextInput 
-                style={[styles.input, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border }]}
-                value={password}
-                onChangeText={setPassword}
-                placeholder="••••••••"
-                placeholderTextColor={colors.textMuted}
-                secureTextEntry
-                autoCapitalize="none"
-                editable={!loading}
-              />
+              <View style={[styles.passwordField, { backgroundColor: colors.inputBg, borderColor: colors.border }]}> 
+                <TextInput 
+                  style={[styles.passwordInput, { color: colors.text }]}
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="••••••••"
+                  placeholderTextColor={colors.textMuted}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!loading}
+                  textContentType={activeTab === 'register' ? 'newPassword' : 'password'}
+                />
+                <TouchableOpacity
+                  style={styles.passwordToggle}
+                  onPress={() => setShowPassword((visible) => !visible)}
+                  disabled={loading}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Ascunde parola' : 'Afișează parola'}
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={22}
+                    color={colors.textMuted}
+                  />
+                </TouchableOpacity>
+              </View>
               
               {activeTab === 'login' && (
                 <TouchableOpacity 
@@ -344,7 +362,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 13,
-    color: '#c4a178',
+    color: '#E92D79',
     marginTop: 4,
     fontWeight: '600',
   },
@@ -391,6 +409,26 @@ const styles = StyleSheet.create({
     fontSize: 14,
     borderWidth: 1,
   },
+  passwordField: {
+    height: 48,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  passwordInput: {
+    flex: 1,
+    height: '100%',
+    paddingLeft: 16,
+    paddingRight: 8,
+    fontSize: 14,
+  },
+  passwordToggle: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   forgotLink: {
     alignSelf: 'flex-end',
     marginTop: 6,
@@ -401,7 +439,7 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   submitBtn: {
-    backgroundColor: '#c4a178',
+    backgroundColor: '#E92D79',
     height: 50,
     borderRadius: 25,
     alignItems: 'center',
@@ -437,7 +475,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 12,
     borderWidth: 1.5,
-    borderColor: '#c4a178',
+    borderColor: '#E92D79',
   },
   guestLinkBtnText: {
     fontSize: 16,

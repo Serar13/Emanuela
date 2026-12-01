@@ -216,6 +216,28 @@
   border-color: var(--color-gold);
   color: var(--color-gold);
 }
+.toggle-option.disabled,
+.toggle-option:disabled {
+  cursor: not-allowed;
+  opacity: .48;
+  filter: grayscale(.35);
+}
+
+.delivery-closed-notice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 10px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #efccd9;
+  border-radius: 12px;
+  background: #fff5f8;
+  color: #674550;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.delivery-closed-notice strong { display: block; color: #3c242c; margin-bottom: 2px; }
+.delivery-closed-notice p { margin: 0; }
 
 .delivery-info-text {
   font-size: 11px;
@@ -264,6 +286,70 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.promo-section {
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid #efd6df;
+  border-radius: 14px;
+  background: #fff9fb;
+}
+
+.promo-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.promo-input-row input {
+  flex: 1;
+  min-width: 0;
+  text-transform: uppercase;
+}
+
+.promo-input-row button {
+  border: 0;
+  border-radius: 10px;
+  padding: 0 16px;
+  background: #e92d79;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.promo-success, .promo-error {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.promo-success { color: #14804a; }
+.promo-error { color: #b42318; }
+
+.happy-hour-banner {
+  margin-top: 9px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #fff0bd;
+  color: #674a00;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.discount-row {
+  color: #14804a;
+  font-weight: 800;
+}
+
+.pickup-time-field {
+  margin-top: 14px;
+}
+
+.pickup-time-field small {
+  display: block;
+  margin-top: 6px;
+  color: #7c6060;
+  line-height: 1.4;
 }
 
 .summary-row {
@@ -333,6 +419,36 @@
   border-radius: 20px;
   font-size: 13px;
   margin-bottom: 16px;
+}
+
+.pickup-code-card {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid rgba(233, 45, 121, 0.22);
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fff 0%, #fff4f8 100%);
+}
+
+.pickup-code-card span {
+  color: #9b6c7b;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.pickup-code-card strong {
+  color: #241a1c;
+  font-size: 2rem;
+  letter-spacing: 0.25em;
+  line-height: 1.2;
+}
+
+.pickup-code-card small {
+  color: #7c6060;
+  text-align: center;
 }
 
 .order-status-banner {

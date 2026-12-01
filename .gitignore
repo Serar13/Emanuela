@@ -45,3 +45,8 @@ service-account*.json
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
+
+# build-uri locale mari
+site/public/downloads/*.apk
+prototype/.work/
+prototype/dist/

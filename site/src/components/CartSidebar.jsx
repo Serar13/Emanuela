@@ -1,7 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { createOrder } from '../services/submissions';
+import { getActivePromotions, subscribeOrderSettings } from '../services/catalog';
+import { evaluatePromotion, findBestPromotion } from '../services/promotionEngine';
+import { DEFAULT_ORDER_SETTINGS, getDeliveryAvailability } from '../services/deliveryAvailability';
 import './CartSidebar.css';
 
 const FALLBACK_LOCATIONS = [
@@ -39,6 +42,11 @@ const FALLBACK_LOCATIONS = [
   }
 ];
 
+const toLocalDateTimeInput = (date) => {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+};
+
 export default function CartSidebar() {
   const { 
     cart, 
@@ -57,11 +65,17 @@ export default function CartSidebar() {
 
   const navigate = useNavigate();
 
-  const availableLocations = (locations && locations.length > 0) 
-    ? locations.filter(l => l.active !== false) 
-    : FALLBACK_LOCATIONS;
+  const availableLocations = useMemo(() => (
+    (locations && locations.length > 0)
+      ? locations.filter(l => l.active !== false)
+      : FALLBACK_LOCATIONS
+  ), [locations]);
 
   const [deliveryType, setDeliveryType] = useState('delivery'); // 'delivery' or 'pickup'
+  const [orderSettings, setOrderSettings] = useState(DEFAULT_ORDER_SETTINGS);
+  const [availabilityTick, setAvailabilityTick] = useState(0);
+  const [pickupAt, setPickupAt] = useState('');
+  const [pickupMin] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 30 * 60 * 1000)));
   const [pickupLocationId, setPickupLocationId] = useState(() => {
     return selectedStore?.id || availableLocations[0]?.id || 'targu-mures-unirii';
   });
@@ -85,6 +99,32 @@ export default function CartSidebar() {
   const [placedOrderSummary, setPlacedOrderSummary] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [promotions, setPromotions] = useState([]);
+  const [promoCode, setPromoCode] = useState('');
+  const [selectedPromotion, setSelectedPromotion] = useState(null);
+  const [promoMessage, setPromoMessage] = useState('');
+  const promoOptions = useMemo(() => ({ items: cart, subtotal: cartTotal }), [cart, cartTotal]);
+
+  useEffect(() => {
+    getActivePromotions().then(setPromotions).catch(() => setPromotions([]));
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeOrderSettings((settings) => {
+      setOrderSettings((current) => ({ ...current, ...(settings || {}) }));
+    });
+    const timer = window.setInterval(() => setAvailabilityTick((value) => value + 1), 30000);
+    return () => {
+      unsubscribe();
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!getDeliveryAvailability(orderSettings).isAvailable && deliveryType === 'delivery') {
+      setDeliveryType('pickup');
+    }
+  }, [availabilityTick, deliveryType, orderSettings]);
 
   // Prefill ONLY authenticated user's actual saved data (never dummy values)
   useEffect(() => {
@@ -110,8 +150,32 @@ export default function CartSidebar() {
   if (!isCartOpen) return null;
 
   const selectedPickupLocation = availableLocations.find(l => l.id === pickupLocationId) || availableLocations[0];
+  const deliveryAvailability = getDeliveryAvailability(orderSettings);
   const transportFee = deliveryType === 'delivery' ? (cartTotal >= 100 ? 0 : 9.99) : 0;
-  const grandTotal = cartTotal + transportFee;
+  const automaticPromotion = findBestPromotion(promotions, promoOptions);
+  const selectedResult = selectedPromotion ? evaluatePromotion(selectedPromotion, promoOptions) : null;
+  const effectivePromotion = selectedResult?.valid && (!automaticPromotion.valid || selectedResult.discount >= automaticPromotion.discount)
+    ? selectedResult
+    : automaticPromotion;
+  const discountAmount = effectivePromotion.valid ? effectivePromotion.discount : 0;
+  const grandTotal = Math.max(0, cartTotal - discountAmount + transportFee);
+
+  const applyPromoCode = () => {
+    const result = findBestPromotion(promotions, promoOptions, promoCode);
+    if (!result.valid) {
+      setSelectedPromotion(null);
+      setPromoMessage(result.reason || 'Codul nu poate fi aplicat.');
+      return;
+    }
+    if (automaticPromotion.valid && automaticPromotion.discount > result.discount) {
+      setSelectedPromotion(null);
+      setPromoMessage(`Happy Hour este mai avantajos și rămâne aplicat automat (-${automaticPromotion.discount.toFixed(2)} RON).`);
+      return;
+    }
+    setSelectedPromotion(result.promotion);
+    setPromoCode(String(result.promotion.code || '').toUpperCase());
+    setPromoMessage(`Cod aplicat: economisești ${result.discount.toFixed(2)} RON.`);
+  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -150,6 +214,12 @@ export default function CartSidebar() {
 
     setSubmitError('');
 
+    if (deliveryType === 'delivery' && !getDeliveryAvailability(orderSettings).isAvailable) {
+      setDeliveryType('pickup');
+      setSubmitError(orderSettings.deliveryClosedMessage || DEFAULT_ORDER_SETTINGS.deliveryClosedMessage);
+      return;
+    }
+
     // Delivery validation
     if (deliveryType === 'delivery' && !formData.address.trim()) {
       setSubmitError(t('deliveryAddressRequired') || 'Te rugăm să introduci adresa completă de livrare.');
@@ -159,6 +229,10 @@ export default function CartSidebar() {
     // Pickup location validation
     if (deliveryType === 'pickup' && !pickupLocationId) {
       setSubmitError(t('pickupLocationRequired') || 'Te rugăm să alegi locația pentru ridicare.');
+      return;
+    }
+    if (deliveryType === 'pickup' && !pickupAt) {
+      setSubmitError('Te rugăm să alegi data și ora ridicării.');
       return;
     }
 
@@ -221,15 +295,24 @@ export default function CartSidebar() {
         paymentMethod,
         paymentStatus: paymentMethod === 'card_stripe' ? 'paid_stripe' : 'pending_on_delivery',
         items,
+        pickupAt: deliveryType === 'pickup' ? pickupAt : null,
+        subtotal: cartTotal,
+        discountAmount,
+        promotionId: effectivePromotion.valid ? effectivePromotion.promotion.id : null,
+        promotionCode: effectivePromotion.valid ? (effectivePromotion.promotion.code || '') : '',
+        promotionTitle: effectivePromotion.valid ? effectivePromotion.promotion.title : '',
+        promotionKind: effectivePromotion.valid ? effectivePromotion.promotion.promotionKind : '',
         total: grandTotal,
         notes: formData.notes.trim(),
       };
 
-      const id = await createOrder(orderPayload);
+      const createdOrder = await createOrder(orderPayload);
 
       setPlacedOrderSummary({
-        id,
+        id: createdOrder.id,
         ...orderPayload,
+        pickupCode: createdOrder.pickupCode,
+        qrPayload: createdOrder.qrPayload,
         pickupLocationDetails: activeLocation
       });
 
@@ -272,6 +355,11 @@ export default function CartSidebar() {
             <span className="success-icon">🎉</span>
             <h3>{t('orderSuccessTitle') || 'Comandă plasată cu succes!'}</h3>
             <p className="order-id-badge">{t('orderSuccessId')} <strong>#{placedOrderSummary.id.slice(0, 8)}</strong></p>
+            <div className="pickup-code-card">
+              <span>COD DE RIDICARE</span>
+              <strong>{placedOrderSummary.pickupCode}</strong>
+              <small>Arată acest cod worker-ului când preiei comanda.</small>
+            </div>
             
             <div className="order-status-banner" role="status" aria-live="polite">
               <span className="order-status-dot" aria-hidden="true"></span>
@@ -394,8 +482,10 @@ export default function CartSidebar() {
                 <div className="delivery-toggle-container">
                   <button 
                     type="button"
-                    className={`toggle-option ${deliveryType === 'delivery' ? 'active' : ''}`}
-                    onClick={() => setDeliveryType('delivery')}
+                    className={`toggle-option ${deliveryType === 'delivery' ? 'active' : ''} ${!deliveryAvailability.isAvailable ? 'disabled' : ''}`}
+                    onClick={() => deliveryAvailability.isAvailable && setDeliveryType('delivery')}
+                    disabled={!deliveryAvailability.isAvailable}
+                    aria-describedby={!deliveryAvailability.isAvailable ? 'delivery-closed-notice' : undefined}
                   >
                     {t('deliveryOption')}
                   </button>
@@ -407,6 +497,16 @@ export default function CartSidebar() {
                     {t('pickupOption')}
                   </button>
                 </div>
+
+                {!deliveryAvailability.isAvailable && (
+                  <div className="delivery-closed-notice" id="delivery-closed-notice" role="status">
+                    <span>🕒</span>
+                    <div>
+                      <strong>Livrarea este închisă pentru astăzi</strong>
+                      <p>{deliveryAvailability.message}</p>
+                    </div>
+                  </div>
+                )}
 
                 {/* Form or Auth Gate */}
                 {currentUser ? (
@@ -457,6 +557,18 @@ export default function CartSidebar() {
                             </div>
                           </div>
                         )}
+                        <div className="form-group pickup-time-field">
+                          <label htmlFor="pickup-at">🕒 Data și ora ridicării *</label>
+                          <input
+                            id="pickup-at"
+                            type="datetime-local"
+                            value={pickupAt}
+                            min={pickupMin}
+                            onChange={(event) => setPickupAt(event.target.value)}
+                            required
+                          />
+                          <small>Comanda va fi pregătită înainte să ajungi, fără stat la coadă.</small>
+                        </div>
                       </div>
                     ) : (
                       /* Delivery Notice */
@@ -524,6 +636,25 @@ export default function CartSidebar() {
                         onChange={handleInputChange}
                         placeholder={t('inputNotesPlaceholder')}
                       />
+                    </div>
+
+                    {/* Payment Method Selector */}
+                    <div className="promo-section">
+                      <label htmlFor="promo-code" className="section-field-label">🏷️ Cod de reducere</label>
+                      <div className="promo-input-row">
+                        <input
+                          id="promo-code"
+                          type="text"
+                          value={promoCode}
+                          onChange={(event) => setPromoCode(event.target.value.toUpperCase())}
+                          placeholder="Ex: EMANUELA20"
+                        />
+                        <button type="button" onClick={applyPromoCode}>Aplică</button>
+                      </div>
+                      {promoMessage && <p className={selectedPromotion ? 'promo-success' : 'promo-error'}>{promoMessage}</p>}
+                      {automaticPromotion.valid && effectivePromotion.promotion.id === automaticPromotion.promotion.id && (
+                        <div className="happy-hour-banner">⚡ {automaticPromotion.promotion.title || 'Happy Hour'} aplicat automat: -{automaticPromotion.discount.toFixed(2)} RON</div>
+                      )}
                     </div>
 
                     {/* Payment Method Selector */}
@@ -633,6 +764,12 @@ export default function CartSidebar() {
                         <div className="summary-row">
                           <span>{t('shippingLabel')}</span>
                           <span>{transportFee === 0 ? t('freeLabel') : `${transportFee.toFixed(2)} RON`}</span>
+                        </div>
+                      )}
+                      {discountAmount > 0 && (
+                        <div className="summary-row discount-row">
+                          <span>{effectivePromotion.promotion.title || 'Reducere'}</span>
+                          <span>-{discountAmount.toFixed(2)} RON</span>
                         </div>
                       )}
                       <div className="summary-row total-row">

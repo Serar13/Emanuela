@@ -1,0 +1,2440 @@
+--- a/mobile/context/AppContext.js
++++ b/mobile/context/AppContext.js
+@@ -40,6 +40,7 @@
+ import { registerForPushNotifications } from '../services/notificationService';
+ import { PASSWORD_RESET_ACTION_SETTINGS } from '../services/passwordReset';
+ import { DEFAULT_ORDER_SETTINGS, getDeliveryAvailability } from '../services/deliveryAvailability';
++import { DEFAULT_SEASONAL_CAMPAIGN } from '../services/seasonalCampaign';
+ 
+ // Map a Firestore promotion doc to the shape the Offers UI expects.
+ const mapPromotionToOffer = (p) => {
+@@ -121,6 +122,8 @@
+ 
+ const TRANSLATIONS = {
+   ro: {
++    all: "Toate",
++    password: "Parolă",
+     menu: "Meniu",
+     aboutUsTitle: "Despre Noi",
+     aboutUsText: "Laborator Emanuela s-a născut din dragostea pentru detaliu și pasiunea pentru prăjiturelele bine făcute. De la torturi elaborate pentru nunți și botezuri, până la prăjiturelele fine la pahar — fiecare comandă este pregătită cu grijă în laboratorul nostru din Târgu Mureș.\n\nNu facem compromisuri cu ingredientele: frișcă proaspătă, ciocolată de calitate și fructe naturale în fiecare produs.\n\nMotto-ul nostru: 'Lingurițe de bunătate!'",
+@@ -218,6 +221,8 @@
+     lockedFeatureDesc: "Această secțiune este destinată clienților cu cont. Conectează-te sau creează un cont în câteva secunde!"
+   },
+   en: {
++    all: "All",
++    password: "Password",
+     menu: "Menu",
+     aboutUsTitle: "About Us",
+     aboutUsText: "For almost 20 years, Laborator Emanuela has grown as a family business built around carefully prepared desserts and long-term customer relationships. Today, our products are available in Târgu Mureș and Câmpia Turzii, including the Emanuela Experience concept in central Târgu Mureș.\n\nWe create cakes, individual desserts and candy bars for everyday moments and special events. Our motto is: 'Sweet spoonfuls of goodness!'",
+@@ -315,6 +320,8 @@
+     lockedFeatureDesc: "This section is reserved for registered clients. Log in or create an account in seconds!"
+   },
+   hu: {
++    all: "Összes",
++    password: "Jelszó",
+     menu: "Menü",
+     aboutUsTitle: "Rólunk",
+     aboutUsText: "A Laborator Emanuela közel 20 éve családi vállalkozásként fejlődik, gondosan készített desszertekre és tartós ügyfélkapcsolatokra építve. Termékeink ma Marosvásárhelyen és Aranyosgyéresen érhetők el, köztük a marosvásárhelyi Emanuela Experience koncepcióban.\n\nTortákat, egyedi desszerteket és candy bar kínálatot készítünk hétköznapokra és különleges eseményekre. Mottónk: 'Édes kanalak a boldogságért!'",
+@@ -601,6 +608,14 @@
+   const [offersLoading, setOffersLoading] = useState(true);
+   const [locationsLoading, setLocationsLoading] = useState(true);
+   const [orderSettings, setOrderSettings] = useState(DEFAULT_ORDER_SETTINGS);
++  const [seasonalCampaign, setSeasonalCampaign] = useState(DEFAULT_SEASONAL_CAMPAIGN);
++
++  // Campania de sezon (Crăciun, Golden Ticket) se pornește/oprește live din webadmin.
++  useEffect(() => onSnapshot(
++    doc(db, COLLECTIONS.SITE_CONTENT, 'seasonalCampaign'),
++    (snapshot) => setSeasonalCampaign(snapshot.exists() ? { ...DEFAULT_SEASONAL_CAMPAIGN, ...snapshot.data() } : DEFAULT_SEASONAL_CAMPAIGN),
++    (error) => console.warn('Seasonal campaign listener failed:', error)
++  ), []);
+ 
+   // Operational settings are live so changes in webadmin take effect immediately.
+   useEffect(() => onSnapshot(
+@@ -614,6 +629,19 @@
+     (error) => console.warn('Order settings listener failed:', error)
+   ), []);
+ 
++  // Catalogul de produse e live: când staff-ul marchează „Epuizat”, se vede imediat în aplicație.
++  useEffect(() => onSnapshot(
++    collection(db, COLLECTIONS.PRODUCTS),
++    (snapshot) => {
++      const rows = snapshot.docs
++        .map((d) => ({ id: d.id, ...d.data() }))
++        .filter((p) => p.active !== false)
++        .sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0));
++      if (rows.length) setProducts(rows.map(mapProduct));
++    },
++    (error) => console.warn('Products listener failed:', error)
++  ), []);
++
+   // Load global catalog data (products, promotions, locations) from Firestore.
+   useEffect(() => {
+     let active = true;
+@@ -1073,6 +1101,10 @@
+         paymentStatus: orderMeta?.paymentStatus || 'pending_on_delivery',
+         items: orderItems,
+         pickupAt: orderMeta?.pickupAt || null,
++        scheduledPickupDate: orderMeta?.scheduledPickupDate || null,
++        isGiftSurprise: Boolean(orderMeta?.isGiftSurprise),
++        giftDetails: orderMeta?.isGiftSurprise ? (orderMeta?.giftDetails || null) : null,
++        campaignId: orderMeta?.campaignId || null,
+         subtotal: orderMeta?.subtotal ?? amount,
+         discountAmount: orderMeta?.discountAmount || 0,
+         promotionId: orderMeta?.promotionId || null,
+@@ -1194,6 +1226,7 @@
+       categories,
+       locations,
+       orderSettings,
++      seasonalCampaign,
+       productsLoading,
+       offersLoading,
+       locationsLoading,
+--- a/mobile/screens/HomeScreen.js
++++ b/mobile/screens/HomeScreen.js
+@@ -19,6 +19,11 @@
+ import AiInquiryModal from '../components/AiInquiryModal';
+ import { evaluatePromotion, findBestPromotion } from '../services/promotionEngine';
+ import { getDeliveryAvailability } from '../services/deliveryAvailability';
++import {
++  cartHasCampaignProducts, isCampaignOrderWindowOpen, showsGoldenTicket,
++  getCampaignPickupOptions, formatPickupDate, formatShortDate, campaignTheme
++} from '../services/seasonalCampaign';
++import { ChristmasBanner, GoldenTicketBadge, CampaignPickupPicker } from '../components/SeasonalCampaign';
+ 
+ const FALLBACK_LOCATIONS = ['Târgu Mureș', 'Câmpia Turzii'];
+ 
+@@ -26,7 +31,8 @@
+   const {
+     cart, addToCart, removeFromCart, updateQuantity, clearCart,
+     placeOrder, colors, isLoggedIn, requestAuth: openAuth, t,
+-    products, categories: catalogCategories, productsLoading, locations, offers, orderSettings
++    products, categories: catalogCategories, productsLoading, locations, offers, orderSettings,
++    seasonalCampaign
+   } = useApp();
+   const styles = getStyles(colors);
+   const quickMode = Boolean(route?.params?.quickMode);
+@@ -52,9 +58,10 @@
+   const [deliveryAddress, setDeliveryAddress] = useState('');
+   const [deliveryCity, setDeliveryCity] = useState('Târgu Mureș');
+   const [deliveryNotes, setDeliveryNotes] = useState('');
+-  const [paymentMethod, setPaymentMethod] = useState('card_stripe'); // 'card_stripe' | 'cash_pos'
++  const [paymentMethod, setPaymentMethod] = useState('cash_pos'); // plata online (card_stripe) se activează după integrarea cu procesatorul
+   const [isProcessingOrder, setIsProcessingOrder] = useState(false);
+   const [pickupSlot, setPickupSlot] = useState('Cât mai repede (30-45 min)');
++  const [campaignPickupDate, setCampaignPickupDate] = useState(null);
+   const [promoCode, setPromoCode] = useState('');
+   const [selectedPromotion, setSelectedPromotion] = useState(null);
+   const [promoMessage, setPromoMessage] = useState('');
+@@ -91,6 +98,10 @@
+   }, [locations]);
+ 
+   const [pickupLocation, setPickupLocation] = useState(FALLBACK_LOCATIONS[0]);
++  // Când se încarcă locațiile reale, ridicarea pornește din prima (nu din „Târgu Mureș”, care nu e o cofetărie).
++  useEffect(() => {
++    if (locationNames.length > 0 && !locationNames.includes(pickupLocation)) setPickupLocation(locationNames[0]);
++  }, [locationNames, pickupLocation]);
+ 
+   const selectedLocationObj = useMemo(
+     () => (locations || []).find(l => l.name === pickupLocation),
+@@ -156,6 +167,10 @@
+   };
+ 
+   const handleAddToCart = (item) => {
++    if (item.availability === 'out_of_stock') {
++      Alert.alert('Produs epuizat', `${item.name} este epuizat temporar în vitrină. Revino mai târziu sau alege alt produs.`);
++      return;
++    }
+     addToCart(item);
+     showToast(item);
+   };
+@@ -222,6 +237,12 @@
+       return;
+     }
+ 
++    const soldOutItem = cart.find((i) => products.find((p) => p.id === i.id)?.availability === 'out_of_stock');
++    if (soldOutItem) {
++      Alert.alert('Produs epuizat', `${soldOutItem.name} s-a epuizat între timp. Scoate-l din coș ca să poți trimite comanda.`);
++      return;
++    }
++
+     if (fulfillmentType === 'delivery' && !getDeliveryAvailability(orderSettings).isAvailable) {
+       setFulfillmentType('pickup');
+       Alert.alert('Livrarea este închisă', deliveryAvailability.message);
+@@ -233,6 +254,19 @@
+       return;
+     }
+ 
++    // Comenzile de Crăciun: doar în perioada campaniei și pe o zi de ridicare a ei.
++    const isCampaignOrder = cartHasCampaignProducts(cart, seasonalCampaign);
++    const campaignDate = campaignPickupDate || getCampaignPickupOptions(seasonalCampaign)[0]?.key || null;
++    if (isCampaignOrder && !isCampaignOrderWindowOpen(seasonalCampaign)) {
++      Alert.alert(
++        `Comenzile de ${campaignTheme(seasonalCampaign)?.label || 'sezon'} s-au încheiat`,
++        `Produsele din campanie se comandă până pe ${formatShortDate(seasonalCampaign.orderUntil)}. Le poți găsi în vitrinele noastre, cât sunt pe stoc.`
++      );
++      return;
++    }
++    // Ziua aleasă se salvează și la livrare, ca bucătăria să știe pentru când pregătește.
++    const campaignPickupLabel = isCampaignOrder && campaignDate ? formatPickupDate(campaignDate) : null;
++
+     setIsProcessingOrder(true);
+ 
+     const orderMetadata = {
+@@ -246,8 +280,11 @@
+         notes: deliveryNotes.trim()
+       } : null,
+       paymentMethod,
+-      paymentStatus: paymentMethod === 'card_stripe' ? 'paid_stripe' : 'pending_on_delivery',
+-      pickupAt: fulfillmentType === 'pickup' ? pickupSlot : null,
++      // Nu marcăm niciodată „plătit” fără o plată reală: confirmarea vine de la procesatorul de plăți.
++      paymentStatus: 'pending_on_delivery',
++      pickupAt: campaignPickupLabel || (fulfillmentType === 'pickup' ? pickupSlot : null),
++      scheduledPickupDate: campaignPickupLabel ? campaignDate : null,
++      campaignId: isCampaignOrder ? (seasonalCampaign.id || null) : null,
+       subtotal: cartTotal,
+       discountAmount,
+       promotionId: effectivePromotion.valid ? effectivePromotion.promotion.id : null,
+@@ -272,7 +309,7 @@
+         setOrderConfirmation({
+           ...result,
+           locationName: fulfillmentType === 'pickup' ? pickupLocation : deliveryCity,
+-          pickupAt: fulfillmentType === 'pickup' ? pickupSlot : null,
++          pickupAt: campaignPickupLabel || (fulfillmentType === 'pickup' ? pickupSlot : null),
+           fulfillmentType,
+           total: finalTotal,
+           paymentMethod
+@@ -350,6 +387,13 @@
+       <FlatList
+         key={quickMode ? 'quick-grid' : 'catalog-list'}
+         data={filteredProducts}
++        ListHeaderComponent={(
++          <ChristmasBanner
++            inList
++            campaign={seasonalCampaign}
++            onPress={() => seasonalCampaign?.categoryId && setSelectedCategory(seasonalCampaign.categoryId)}
++          />
++        )}
+         numColumns={quickMode ? 2 : 1}
+         columnWrapperStyle={quickMode ? styles.quickColumn : undefined}
+         keyExtractor={item => item.id}
+@@ -397,6 +441,7 @@
+                 </View>
+                 <View style={styles.quickProductBody}>
+                   <Text style={styles.quickProductName} numberOfLines={2}>{item.name}</Text>
++                  {item.availability === 'out_of_stock' && <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: '800' }}>EPUIZAT TEMPORAR</Text>}
+                   <Text style={styles.quickProductMeta} numberOfLines={1}>{item.weight || item.unit || 'Pregătit proaspăt'}</Text>
+                   <View style={styles.quickProductFooter}>
+                     <View>
+@@ -444,6 +489,7 @@
+                     </View>
+                   )}
+                 </View>
++                {showsGoldenTicket(item, seasonalCampaign) && <GoldenTicketBadge />}
+                 {productDeal.valid && (
+                   <View style={styles.productDealRow}>
+                     <Text style={styles.productDealLabel}>{dealLabel}</Text>
+@@ -452,6 +498,7 @@
+                     )}
+                   </View>
+                 )}
++                {item.availability === 'out_of_stock' && <Text style={{ color: '#b91c1c', fontSize: 12, fontWeight: '800', marginBottom: 2 }}>EPUIZAT TEMPORAR</Text>}
+                 <Text style={styles.productDesc} numberOfLines={2}>{item.desc}</Text>
+                 
+                 {isOnDemand ? (
+@@ -626,11 +673,20 @@
+                           onPress={() => setPickupLocation(loc)}
+                         >
+                           <Text style={[styles.pickerText, pickupLocation === loc && styles.pickerTextActive]}>
+-                            {loc.split('-')[0]}
++                            {/* „Emanuela - Cartierul Unirii” → „Cartierul Unirii” (înainte toate apăreau „Emanuela”) */}
++                            {loc.includes(' - ') ? loc.split(' - ').slice(1).join(' - ') : loc}
+                           </Text>
+                         </TouchableOpacity>
+                       ))}
+                     </View>
++                    {cartHasCampaignProducts(cart, seasonalCampaign) ? (
++                      <CampaignPickupPicker
++                        campaign={seasonalCampaign}
++                        value={campaignPickupDate || getCampaignPickupOptions(seasonalCampaign)[0]?.key}
++                        onChange={setCampaignPickupDate}
++                        colors={colors}
++                      />
++                    ) : (<>
+                     <Text style={[styles.subConfigLabel, { marginTop: 8 }]}>Când dorești să ridici?</Text>
+                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickupSlotsRow}>
+                       {['Cât mai repede (30-45 min)', 'În 60 minute', 'În 90 minute'].map(slot => (
+@@ -643,13 +699,23 @@
+                         </TouchableOpacity>
+                       ))}
+                     </ScrollView>
++                    </>)}
+                     <View style={styles.skipQueueNotice}>
+                       <Ionicons name="flash" size={16} color="#8a5d00" />
+-                      <Text style={styles.skipQueueText}>Plătești acum, iar comanda te așteaptă pregătită. Nu mai stai la coadă.</Text>
++                      <Text style={styles.skipQueueText}>Comanda te așteaptă pregătită, cu cod de ridicare. Nu mai stai la coadă.</Text>
+                     </View>
+                   </View>
+                 ) : (
+                   <View style={styles.deliveryFormContainer}>
++                    {cartHasCampaignProducts(cart, seasonalCampaign) && (
++                      <CampaignPickupPicker
++                        campaign={seasonalCampaign}
++                        delivery
++                        value={campaignPickupDate || getCampaignPickupOptions(seasonalCampaign)[0]?.key}
++                        onChange={setCampaignPickupDate}
++                        colors={colors}
++                      />
++                    )}
+                     <Text style={styles.subConfigLabel}>Adresă de livrare:</Text>
+                     <TextInput
+                       style={styles.deliveryInput}
+@@ -685,7 +751,7 @@
+                     style={[styles.giftToggleRow, isGiftSurprise && styles.giftToggleRowActive]}
+                     onPress={() => setIsGiftSurprise(!isGiftSurprise)}
+                   >
+-                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
++                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 12 }}>
+                       <Text style={{ fontSize: 20, marginRight: 8 }}>🎁</Text>
+                       <View style={{ flex: 1 }}>
+                         <Text style={[styles.giftToggleTitle, isGiftSurprise && { color: colors.gold }]}>
+@@ -758,7 +824,8 @@
+                   )}
+                 </View>
+ 
+-                {/* Clarified Timp de Pregătire */}
++                {/* Clarified Timp de Pregătire (nu și pentru comenzile de Crăciun, care au zi fixă) */}
++                {!cartHasCampaignProducts(cart, seasonalCampaign) && (
+                 <View style={styles.prepTimeBox}>
+                   <Ionicons name="timer-outline" size={20} color={colors.gold} />
+                   <View style={{ flex: 1, marginLeft: 10 }}>
+@@ -768,6 +835,7 @@
+                     </Text>
+                   </View>
+                 </View>
++                )}
+ 
+                 <View style={styles.promoBox}>
+                   <Text style={styles.configLabel}>Cod de reducere</Text>
+@@ -794,16 +862,16 @@
+                 <Text style={[styles.configLabel, { marginTop: 16 }]}>Metodă de Plată:</Text>
+                 <View style={styles.paymentMethodsRow}>
+                   <TouchableOpacity
+-                    style={[styles.paymentMethodCard, paymentMethod === 'card_stripe' && styles.paymentMethodCardActive]}
+-                    onPress={() => setPaymentMethod('card_stripe')}
++                    style={[styles.paymentMethodCard, { opacity: 0.55 }]}
++                    onPress={() => Alert.alert('Plata online, în curând', 'Plata cu cardul online se activează în curând. Până atunci poți plăti cu cardul (POS) sau numerar la ridicare / livrare.')}
+                   >
+                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                       <Ionicons name="card" size={20} color={paymentMethod === 'card_stripe' ? colors.gold : colors.textMuted} />
+                       <Text style={[styles.paymentMethodName, paymentMethod === 'card_stripe' && styles.paymentMethodNameActive]}>
+-                        Card Online (Stripe)
++                        Card online
+                       </Text>
+                     </View>
+-                    <Text style={styles.paymentMethodSub}>Apple Pay, Google Pay, Card bancar</Text>
++                    <Text style={styles.paymentMethodSub}>În curând</Text>
+                   </TouchableOpacity>
+ 
+                   <TouchableOpacity
+@@ -875,7 +943,7 @@
+             <Text style={styles.confirmationEyebrow}>COMANDĂ ÎNREGISTRATĂ</Text>
+             <Text style={styles.confirmationTitle}>Arată codul la ridicare</Text>
+             <Text style={styles.confirmationDescription}>
+-              Worker-ul verifică plata și produsele prin scanarea acestui QR. Codul poate fi introdus și manual.
++              Echipa verifică comanda scanând acest cod QR. Îl poți spune și cu voce tare, cifră cu cifră.
+             </Text>
+ 
+             {orderConfirmation?.qrPayload && (
+@@ -894,10 +962,16 @@
+             <Text style={styles.confirmationOrderId}>Comanda #{orderConfirmation?.id?.slice(0, 8)}</Text>
+ 
+             <View style={styles.confirmationMeta}>
+-              <View>
+-                <Text style={styles.confirmationMetaLabel}>Locație</Text>
++              <View style={styles.confirmationMetaFull}>
++                <Text style={styles.confirmationMetaLabel}>{orderConfirmation?.fulfillmentType === 'delivery' ? 'Livrare' : 'Locație'}</Text>
+                 <Text style={styles.confirmationMetaValue}>{orderConfirmation?.locationName}</Text>
+               </View>
++              {orderConfirmation?.pickupAt ? (
++                <View>
++                  <Text style={styles.confirmationMetaLabel}>{orderConfirmation?.fulfillmentType === 'delivery' ? 'Livrare' : 'Ridicare'}</Text>
++                  <Text style={styles.confirmationMetaValue}>{orderConfirmation.pickupAt}</Text>
++                </View>
++              ) : null}
+               <View>
+                 <Text style={styles.confirmationMetaLabel}>Total</Text>
+                 <Text style={styles.confirmationMetaValue}>{Number(orderConfirmation?.total || 0).toFixed(2)} RON</Text>
+@@ -1052,11 +1126,16 @@
+     color: '#8a6d76',
+     fontSize: 11,
+     marginTop: 2
++  },
++  confirmationMetaFull: {
++    width: '100%'
+   },
+   confirmationMeta: {
+     width: '100%',
+     flexDirection: 'row',
++    flexWrap: 'wrap',
+     justifyContent: 'space-between',
++    rowGap: 10,
+     backgroundColor: '#fff',
+     borderRadius: 14,
+     padding: 13,
+@@ -1072,8 +1151,7 @@
+     color: '#28191D',
+     fontSize: 12,
+     fontWeight: '700',
+-    marginTop: 3,
+-    maxWidth: 180
++    marginTop: 3
+   },
+   confirmationButton: {
+     width: '100%',
+--- a/mobile/screens/OffersScreen.js
++++ b/mobile/screens/OffersScreen.js
+@@ -11,6 +11,9 @@
+ } from 'react-native';
+ import { Ionicons } from '@expo/vector-icons';
+ import { useApp } from '../context/AppContext';
++import { GoldenTicketCard } from '../components/GoldenTicket';
++import { isCampaignActive, campaignTheme, describeCampaign, formatShortDate } from '../services/seasonalCampaign';
++import { CandyBarCard, CandyBarRequestModal } from '../components/CandyBarRequest';
+ 
+ const OFFER_TABS = [
+   { id: 'all', label: 'Toate', icon: 'sparkles-outline' },
+@@ -66,10 +69,11 @@
+ };
+ 
+ export default function OffersScreen({ navigation }) {
+-  const { offers, products, colors, isLoggedIn, requestAuth: openAuth, t, birthdayVoucherActive } = useApp();
++  const { offers, products, colors, isLoggedIn, requestAuth: openAuth, t, birthdayVoucherActive, seasonalCampaign, user } = useApp();
+   const styles = getStyles(colors);
+ 
+   const [activeTab, setActiveTab] = useState('all');
++  const [candyBarVisible, setCandyBarVisible] = useState(false);
+   const [activeModalOffer, setActiveModalOffer] = useState(null);
+   const [clockTick, setClockTick] = useState(Date.now());
+ 
+@@ -163,6 +167,13 @@
+           );
+         })}
+       </ScrollView>
++
++      {(activeTab === 'all' || activeTab === 'vouchers') && (
++        <GoldenTicketCard campaign={seasonalCampaign} colors={colors} />
++      )}
++      {(activeTab === 'all' || activeTab === 'news') && (
++        <CandyBarCard colors={colors} onPress={() => setCandyBarVisible(true)} />
++      )}
+ 
+       {(activeTab === 'all' || activeTab === 'happy') && happyHourOffers.length > 0 && (
+         <View style={styles.sectionBlock}>
+@@ -386,30 +397,37 @@
+             </View>
+           </View>
+ 
+-          <View style={styles.newsCard}>
+-            <View style={styles.newsDateBadge}>
+-              <Ionicons name="calendar-outline" size={12} color={colors.gold} />
+-              <Text style={styles.newsDateText}>12 Iunie 2026</Text>
++          {isCampaignActive(seasonalCampaign) ? (
++            <View style={styles.newsCard}>
++              <View style={styles.newsDateBadge}>
++                <Ionicons name="calendar-outline" size={12} color={colors.gold} />
++                <Text style={styles.newsDateText}>{seasonalCampaign.orderUntil ? `Comenzi până pe ${formatShortDate(seasonalCampaign.orderUntil)}` : 'Acum în laborator'}</Text>
++              </View>
++              <Text style={styles.newsTitle}>{seasonalCampaign.title} {campaignTheme(seasonalCampaign)?.emoji}</Text>
++              <Text style={styles.newsDesc}>{describeCampaign(seasonalCampaign).replace('\n', ' · ')}. Comandă din aplicație și ridică în ziua aleasă, fără să stai la coadă.</Text>
+             </View>
+-            <Text style={styles.newsTitle}>Degustare specială la Târgu Mureș 🍒</Text>
+-            <Text style={styles.newsDesc}>
+-              Te invităm vineri începând cu ora 18:00 la o degustare gratuită de rețete experimentale cu cireșe de sezon. Poți comanda din aplicație și ridica produsele fără să stai la coadă.
+-            </Text>
+-          </View>
++          ) : null}
+ 
+           <View style={styles.newsCard}>
+             <View style={styles.newsDateBadge}>
+               <Ionicons name="calendar-outline" size={12} color={colors.gold} />
+-              <Text style={styles.newsDateText}>08 Iunie 2026</Text>
++              <Text style={styles.newsDateText}>Tot anul</Text>
+             </View>
+-            <Text style={styles.newsTitle}>Noutăți din laboratorul Câmpia Turzii 🌿</Text>
++            <Text style={styles.newsTitle}>Degustare gratuită pentru evenimente 🍰</Text>
+             <Text style={styles.newsDesc}>
+-              Pregătim sortimente noi și candy bar-uri personalizate pentru nunți și botezuri. Consultă-ne pentru oferte personalizate!
++              Pregătești o nuntă, un botez sau un eveniment de firmă? Programează o degustare gratuită prin cererea de Candy Bar din aplicație sau sună la 0755.047.191 (Târgu Mureș) / 0755.175.245 (Câmpia Turzii).
+             </Text>
+           </View>
+         </View>
+       )}
+ 
++      <CandyBarRequestModal
++        visible={candyBarVisible}
++        onClose={() => setCandyBarVisible(false)}
++        user={user}
++        colors={colors}
++      />
++
+       {/* Promo Code Modal Simulator */}
+       <Modal visible={activeModalOffer !== null} transparent={true} animationType="fade" onRequestClose={() => setActiveModalOffer(null)}>
+         <View style={styles.modalOverlay}>
+--- a/mobile/screens/StaffPortalScreen.js
++++ b/mobile/screens/StaffPortalScreen.js
+@@ -14,12 +14,24 @@
+ import { CameraView, useCameraPermissions } from 'expo-camera';
+ import { collection, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+ import { db } from '../firebase';
++import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { useApp } from '../context/AppContext';
+ import { parsePickupQrPayload } from '../services/orderVerification';
+ import { sendAdminPush } from '../services/notificationService';
++import { GoldenTicketStaffPanel, isGoldenTicketOn } from '../components/GoldenTicket';
+ 
++// Adresa de livrare: aplicația o salvează ca obiect {city, address, notes}; comenzile vechi o aveau text.
++const formatDeliveryAddress = (order) => {
++  const a = order.deliveryAddress;
++  if (a && typeof a === 'object') {
++    return [a.address, a.city].filter(Boolean).join(', ') + (a.notes ? ` (${a.notes})` : '');
++  }
++  return (typeof a === 'string' && a) || order.address || 'Adresă la telefon';
++};
++
+ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
+-  const { colors, user, userRole, isAdmin, updateOrderStatus, products, logout } = useApp();
++  const { colors, user, userRole, isAdmin, updateOrderStatus, products, logout, seasonalCampaign } = useApp();
++  const insets = useSafeAreaInsets();
+ 
+   const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'stock'
+   const [orderFilter, setOrderFilter] = useState('all'); // 'all' | 'pending' | 'preparing' | 'ready' | 'completed'
+@@ -339,32 +351,6 @@
+         </View>
+       )}
+ 
+-      {/* Main Tabs */}
+-      <ScrollView
+-        horizontal
+-        showsHorizontalScrollIndicator={false}
+-        style={[styles.tabBar, { backgroundColor: colors.cardBg, borderColor: colors.border }]}
+-        contentContainerStyle={styles.tabBarContent}
+-      >
+-        {[
+-          { id: 'orders', icon: 'restaurant', label: `Comenzi (${orders.filter(o => o.status === 'pending' || o.status === 'preparing').length})` },
+-          { id: 'scan', icon: 'qr-code', label: 'Scanează' },
+-          { id: 'stock', icon: 'cube', label: 'Vitrină' },
+-          ...(isAdmin ? [{ id: 'push', icon: 'notifications', label: 'Push' }] : [])
+-        ].map((tab) => (
+-          <TouchableOpacity
+-            key={tab.id}
+-            style={[styles.tabBtn, activeTab === tab.id && styles.tabBtnActive]}
+-            onPress={() => setActiveTab(tab.id)}
+-          >
+-            <Ionicons name={tab.icon} size={18} color={activeTab === tab.id ? colors.gold : colors.textMuted} />
+-            <Text style={[styles.tabBtnText, { color: activeTab === tab.id ? colors.gold : colors.textMuted }]}>
+-              {tab.label}
+-            </Text>
+-          </TouchableOpacity>
+-        ))}
+-      </ScrollView>
+-
+       {/* Tab 1: Orders (KDS) */}
+       {activeTab === 'orders' && (
+         <View style={styles.tabContent}>
+@@ -423,7 +409,7 @@
+                   <View style={[styles.orderCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
+                     {/* Header */}
+                     <View style={styles.orderCardHeader}>
+-                      <View>
++                      <View style={{ flex: 1, paddingRight: 8 }}>
+                         <Text style={[styles.orderCardId, { color: colors.text }]}>#{item.id.slice(0, 8)}</Text>
+                         <Text style={[styles.orderClientText, { color: colors.textMuted }]}>
+                           Client: <Text style={{ fontWeight: 'bold', color: colors.text }}>{item.customerName || 'Anonim'}</Text>
+@@ -441,15 +427,34 @@
+                       <Ionicons name={isDelivery ? "car-outline" : "storefront-outline"} size={16} color={colors.gold} />
+                       <Text style={[styles.fulfillmentText, { color: colors.text }]}>
+                         {isDelivery 
+-                          ? `Livrare: ${item.address || 'Adresă la telefon'}`
++                          ? `Livrare: ${formatDeliveryAddress(item)}`
+                           : `Ridicare din: ${item.pickupLocation?.name || item.locationName || 'Laborator Emanuela'}`
+                         }
+                       </Text>
+                     </View>
+-                    {!isDelivery && item.pickupAt && (
++                    {item.scheduledPickupDate ? (
+                       <View style={styles.fulfillmentRow}>
++                        <Ionicons name="calendar" size={16} color="#1F5C4A" />
++                        <Text style={[styles.fulfillmentText, { color: '#1F5C4A', fontWeight: '800' }]}>
++                          Comandă programată · {item.pickupAt}
++                        </Text>
++                      </View>
++                    ) : null}
++                    {item.isGiftSurprise && item.giftDetails ? (
++                      <View style={[styles.fulfillmentRow, { alignItems: 'flex-start' }]}>
++                        <Ionicons name="gift" size={16} color="#E92D79" />
++                        <Text style={[styles.fulfillmentText, { color: colors.text }]}>
++                          Cadou pentru {item.giftDetails.recipientName}
++                          {item.giftDetails.recipientPhone ? ` · ${item.giftDetails.recipientPhone}` : ''}
++                          {item.giftDetails.cardMessage ? `\nFelicitare: „${item.giftDetails.cardMessage}”` : ''}
++                          {item.giftDetails.isAnonymous ? '\nDe la: anonim' : ''}
++                        </Text>
++                      </View>
++                    ) : null}
++                    {item.pickupAt && !item.scheduledPickupDate && !isDelivery && (
++                      <View style={styles.fulfillmentRow}>
+                         <Ionicons name="time-outline" size={16} color={colors.gold} />
+-                        <Text style={[styles.fulfillmentText, { color: colors.text }]}>Ridicare solicitată: {item.pickupAt}</Text>
++                        <Text style={[styles.fulfillmentText, { color: colors.text }]}>{isDelivery ? 'Livrare solicitată' : 'Ridicare solicitată'}: {item.pickupAt}</Text>
+                       </View>
+                     )}
+ 
+@@ -562,6 +567,12 @@
+         </View>
+       )}
+ 
++      {activeTab === 'golden' && (
++        <ScrollView keyboardShouldPersistTaps="handled">
++          <GoldenTicketStaffPanel campaign={seasonalCampaign} colors={colors} user={user} isAdmin={isAdmin} />
++        </ScrollView>
++      )}
++
+       {activeTab === 'scan' && (
+         <ScrollView contentContainerStyle={styles.scanContent} keyboardShouldPersistTaps="handled">
+           <View style={styles.scanIntro}>
+@@ -764,6 +775,40 @@
+           })}
+         </ScrollView>
+       )}
++      {/* Main Tabs: bara de jos, ca în aplicația clientului (mai la îndemână cu o mână) */}
++      <View
++        style={[
++          styles.bottomBar,
++          { backgroundColor: colors.cardBg, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 8) }
++        ]}
++      >
++        {[
++          { id: 'orders', icon: 'restaurant', label: 'Comenzi', badge: orders.filter(o => o.status === 'pending' || o.status === 'preparing').length },
++          { id: 'scan', icon: 'qr-code', label: 'Scanează' },
++          { id: 'stock', icon: 'cube', label: 'Vitrină' },
++          ...(isGoldenTicketOn(seasonalCampaign) ? [{ id: 'golden', icon: 'ticket', label: 'Ticket' }] : []),
++          ...(isAdmin ? [{ id: 'push', icon: 'notifications', label: 'Push' }] : [])
++        ].map((tab) => {
++          const active = activeTab === tab.id;
++          return (
++            <TouchableOpacity
++              key={tab.id}
++              accessibilityRole="tab"
++              accessibilityState={{ selected: active }}
++              style={styles.bottomTab}
++              onPress={() => setActiveTab(tab.id)}
++            >
++              <View>
++                <Ionicons name={active ? tab.icon : `${tab.icon}-outline`} size={22} color={active ? colors.gold : colors.textMuted} />
++                {tab.badge ? (
++                  <View style={styles.bottomBadge}><Text style={styles.bottomBadgeText}>{tab.badge}</Text></View>
++                ) : null}
++              </View>
++              <Text style={[styles.bottomTabText, { color: active ? colors.gold : colors.textMuted }]}>{tab.label}</Text>
++            </TouchableOpacity>
++          );
++        })}
++      </View>
+     </View>
+   );
+ }
+@@ -871,6 +916,39 @@
+     fontSize: 12,
+     fontWeight: '600',
+   },
++  bottomBar: {
++    flexDirection: 'row',
++    borderTopWidth: 1,
++    paddingTop: 8,
++  },
++  bottomTab: {
++    flex: 1,
++    alignItems: 'center',
++    justifyContent: 'center',
++    gap: 3,
++    paddingVertical: 2,
++  },
++  bottomTabText: {
++    fontSize: 11,
++    fontWeight: '700',
++  },
++  bottomBadge: {
++    position: 'absolute',
++    top: -5,
++    right: -10,
++    minWidth: 16,
++    height: 16,
++    borderRadius: 8,
++    paddingHorizontal: 4,
++    backgroundColor: '#E92D79',
++    alignItems: 'center',
++    justifyContent: 'center',
++  },
++  bottomBadgeText: {
++    color: '#fff',
++    fontSize: 10,
++    fontWeight: '800',
++  },
+   tabBar: {
+     borderBottomWidth: 1,
+     flexGrow: 0,
+@@ -964,6 +1042,7 @@
+   statusBadgePill: {
+     flexDirection: 'row',
+     alignItems: 'center',
++    flexShrink: 0,
+     gap: 4,
+     paddingHorizontal: 8,
+     paddingVertical: 4,
+@@ -1240,6 +1319,7 @@
+   },
+   manualCodeInput: {
+     flex: 1,
++    minWidth: 0,
+     borderWidth: 1,
+     borderRadius: 12,
+     paddingHorizontal: 14,
+@@ -1251,6 +1331,7 @@
+   verifyButton: {
+     backgroundColor: '#E92D79',
+     borderRadius: 12,
++    flexShrink: 0,
+     paddingHorizontal: 17,
+     alignItems: 'center',
+     justifyContent: 'center',
+--- a/mobile/services/collections.js
++++ b/mobile/services/collections.js
+@@ -14,7 +14,8 @@
+   ARTICLES: 'articles',
+   CANDY_BAR_ITEMS: 'candyBarItems',
+   NOTIFICATIONS: 'notifications',
+-  PUSH_TOKENS: 'pushTokens'
++  PUSH_TOKENS: 'pushTokens',
++  GOLDEN_TICKET_CLAIMS: 'goldenTicketClaims'
+ };
+ 
+ export default COLLECTIONS;
+--- a/site/firestore.rules
++++ b/site/firestore.rules
+@@ -118,6 +118,16 @@
+     }
+ 
+     // ---- Offer / event requests: anyone may submit; admins manage ----
++    // Golden Ticket: staff-ul înregistrează revendicarea făcută în locație
++    // (canal oficial din regulament); doar adminul o validează sau o respinge.
++    match /goldenTicketClaims/{id} {
++      allow read: if isStaff();
++      allow create: if isStaff()
++        && request.resource.data.status == 'new'
++        && request.resource.data.recordedBy == request.auth.uid;
++      allow update, delete: if isAdmin();
++    }
++
+     match /offerRequests/{id} {
+       allow read: if isAdmin();
+       allow create: if request.resource.data.status == 'new';
+--- a/mobile/navigation/AppNavigator.js
++++ b/mobile/navigation/AppNavigator.js
+@@ -25,11 +25,13 @@
+ import StaffPortalScreen from '../screens/StaffPortalScreen';
+ import ResetPasswordScreen from '../screens/ResetPasswordScreen';
+ import { extractPasswordResetRequest } from '../services/passwordReset';
++import { campaignTheme } from '../services/seasonalCampaign';
++import { SeasonalOverlay } from '../components/SeasonalEffects';
+ 
+ const Tab = createBottomTabNavigator();
+ 
+ export default function AppNavigator() {
+-  const { theme, colors, splashDone, isLoggedIn, isGuest, language, setLanguage, t, isStaff, userRole } = useApp();
++  const { theme, colors, splashDone, isLoggedIn, isGuest, language, setLanguage, t, isStaff, userRole, seasonalCampaign } = useApp();
+   const [langModalVisible, setLangModalVisible] = useState(false);
+   const [profileVisible, setProfileVisible] = useState(false);
+   const [aboutUsVisible, setAboutUsVisible] = useState(false);
+@@ -143,6 +145,8 @@
+         </View>
+       )}
+       <View style={styles.customerApp}>
++      {/* Zăpadă (Crăciun) sau ouă (Paște), cât timp campania e activă în webadmin */}
++      <SeasonalOverlay theme={campaignTheme(seasonalCampaign)} />
+       <NavigationContainer ref={navigationRef}>
+         <Tab.Navigator
+           screenOptions={({ route }) => ({
+--- a/mobile/screens/SplashScreen.js
++++ b/mobile/screens/SplashScreen.js
+@@ -10,6 +10,8 @@
+   View
+ } from 'react-native';
+ import { useApp } from '../context/AppContext';
++import { campaignTheme } from '../services/seasonalCampaign';
++import { SeasonalOverlay, SeasonalSplashArt } from '../components/SeasonalEffects';
+ 
+ const BRAND = {
+   cream: '#FFF8F2',
+@@ -35,7 +37,8 @@
+ };
+ 
+ export default function SplashScreen() {
+-  const { language, setSplashDone } = useApp();
++  const { language, setSplashDone, seasonalCampaign } = useApp();
++  const season = campaignTheme(seasonalCampaign);
+   const entrance = useRef(new Animated.Value(0)).current;
+   const progress = useRef(new Animated.Value(0)).current;
+   const exit = useRef(new Animated.Value(1)).current;
+@@ -114,9 +117,12 @@
+   };
+ 
+   return (
+-    <Animated.View style={[styles.container, { opacity: exit }]}>
++    <Animated.View style={[styles.container, season && { backgroundColor: season.splashBg }, { opacity: exit }]}>
+       <StatusBar barStyle="dark-content" backgroundColor={BRAND.cream} />
+ 
++      {season ? <SeasonalSplashArt theme={season} /> : null}
++      {season ? <SeasonalOverlay theme={season} count={season.effect === 'snow' ? 34 : 14} style={{ zIndex: 0, elevation: 0 }} /> : null}
++
+       <View pointerEvents="none" style={styles.decorations}>
+         <View style={[styles.blurShape, styles.blurShapeTop]} />
+         <View style={[styles.blurShape, styles.blurShapeBottom]} />
+@@ -140,6 +146,11 @@
+         <Animated.View style={[styles.copy, detailStyle]}>
+           <Text style={styles.eyebrow}>{copy.eyebrow}</Text>
+           <Text style={styles.tagline}>{copy.tagline}</Text>
++          {season ? (
++            <Text style={[styles.seasonLine, { color: season.accent === '#F2BF78' ? '#7B5BB5' : season.bannerBg }]}>
++              {season.emoji} {season.splashLine}
++            </Text>
++          ) : null}
+         </Animated.View>
+       </View>
+ 
+@@ -262,6 +273,12 @@
+     fontWeight: '800',
+     letterSpacing: 2.7
+   },
++  seasonLine: {
++    marginTop: 14,
++    fontSize: 17,
++    fontWeight: '800',
++    textAlign: 'center'
++  },
+   tagline: {
+     color: BRAND.cocoa,
+     fontSize: 19,
+--- a/site/src/App.jsx
++++ b/site/src/App.jsx
+@@ -8,6 +8,7 @@
+ import AiChatWidget from './components/AiChatWidget';
+ import Footer from './components/Footer';
+ import SplashScreen from './components/SplashScreen';
++import SeasonalTheme from './components/SeasonalTheme';
+ import { prefetchCatalog, preloadImages } from './services/prefetch';
+ // Home is the landing page — keep it in the initial bundle.
+ import Home from './pages/Home';
+@@ -116,6 +117,8 @@
+   return (
+     <>
+       {!splashDone && <SplashScreen onDone={finishSplash} />}
++      {/* Ninsoare / ouă de Paște, cât timp campania e pornită din webadmin */}
++      <SeasonalTheme />
+ 
+       <div className="app-wrapper smooth-scroll">
+         {/* Global Header */}
+--- a/site/src/components/SplashScreen.jsx
++++ b/site/src/components/SplashScreen.jsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useRef, useState, useCallback } from 'react';
+ import { useApp } from '../context/AppContext';
++import { SeasonalSplashArt, SeasonalSplashLine } from './SeasonalTheme';
+ import './SplashScreen.css';
+ 
+ const LOGO = '/images/logo-emanuela.webp';
+@@ -78,6 +79,7 @@
+       onClick={skip}
+     >
+       <div className="cch-splash-bg" aria-hidden="true" />
++      <SeasonalSplashArt />
+ 
+       <div className="cch-splash-stage">
+         <div className="cch-brand-lockup">
+@@ -92,6 +94,7 @@
+           <div className="cch-brand-wordmark">
+             <span className="cch-brand-name">LABORATOR EMANUELA</span>
+             <span className="cch-brand-tagline">Lingurițe de bunătate</span>
++            <SeasonalSplashLine />
+             <span className="cch-brand-underline" aria-hidden="true" />
+           </div>
+         </div>
+--- a/site/src/components/Header.jsx
++++ b/site/src/components/Header.jsx
+@@ -147,7 +147,7 @@
+               className="user-profile-btn"
+               title={currentUser.name || t('headerProfile')}
+             >
+-              <span className="profile-btn-icon">👤</span>
++              <svg className="profile-btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+             </Link>
+           ) : (
+             <button 
+@@ -155,7 +155,7 @@
+               onClick={() => setShowAuthModal(true)}
+               title={t('headerLoginTitle')}
+             >
+-              <span className="profile-btn-icon">👤</span>
++              <svg className="profile-btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+             </button>
+           )}
+ 
+@@ -164,7 +164,7 @@
+             onClick={() => setIsCartOpen(true)}
+             aria-label={t('headerCartAria')}
+           >
+-            <span className="cart-icon">🛒</span>
++            <svg className="cart-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4h2.2l2.1 10.2a1 1 0 0 0 1 .8h8.4a1 1 0 0 0 1-.76L19.5 8H6.1" /><circle cx="9.5" cy="19" r="1.4" /><circle cx="16.5" cy="19" r="1.4" /></svg>
+             {cartCount > 0 && (
+               <span className="cart-badge">{cartCount}</span>
+             )}
+--- a/site/src/components/Header.css
++++ b/site/src/components/Header.css
+@@ -557,7 +557,7 @@
+     padding: 8px;
+     border: 1px solid rgba(79, 48, 54, .12);
+     border-radius: 18px;
+-    background: rgba(255, 252, 248, .98);
++    background: #fffcf8;
+     box-shadow: 0 12px 32px rgba(58, 25, 35, .18);
+     backdrop-filter: blur(18px);
+     -webkit-backdrop-filter: blur(18px);
+@@ -614,3 +614,8 @@
+   .store-dropdown-menu-left { max-width: calc(100vw - 24px); }
+   .lang-dropdown-menu { max-width: calc(100vw - 24px); }
+ }
++
++/* Iconițe SVG în antet: culoarea vine din butonul lor */
++.login-trigger-btn, .user-profile-btn { color: var(--color-text); }
++.login-trigger-btn .profile-btn-icon, .user-profile-btn .profile-btn-icon { display: block; }
++.cart-trigger-btn .cart-icon { display: block; color: #fff; }
+--- a/site/src/pages/Home.jsx
++++ b/site/src/pages/Home.jsx
+@@ -35,7 +35,7 @@
+     number: '02',
+     title: 'Candy bar',
+     text: 'Un colț dulce construit în jurul oamenilor, temei și atmosferei evenimentului.',
+-    image: '/images/candy-bar-01.png',
++    image: '/images/candy-bar-category.jpg',
+     to: '/candy-bar',
+   },
+   {
+@@ -103,6 +103,10 @@
+     event: { title: 'Candy Bar, amely minden tekintetet és vágyat magához vonz.', text: 'Válaszd ki a vendégek számát, az adagokat és az esemény stílusát. A kalkulátor becslést ad, az Emanuela csapat pedig elkészíti a végleges ajánlatot.' },
+   },
+ };
++
++// candy-bar-01/02.png sunt liste de prețuri (grafice cu text), nu fotografii: pe cardurile din prima
++// pagină apare o poză adevărată, chiar dacă în „Conținut site” e încă setată lista de prețuri.
++const photoOnly = (src) => (/candy-bar-0[12]\.png$/.test(src || '') ? null : src);
+ 
+ export default function Home() {
+   const { locations, language } = useApp();
+@@ -133,7 +137,7 @@
+       ...item,
+       title: copy.collections[index].title,
+       text: copy.collections[index].text,
+-      image: content[`collection${key}Image`] || item.image,
++      image: photoOnly(content[`collection${key}Image`]) || item.image,
+     };
+   });
+   const heroTitle = copy.hero.title;
+@@ -303,7 +307,7 @@
+           <Link className="em-button em-button-primary" to="/candy-bar">Deschide calculatorul</Link>
+         </div>
+         <div className="em-event-collage">
+-          <img className="em-event-large" src={content.eventImage || '/images/candy-bar-01.png'} alt="Candy bar Emanuela" />
++          <img className="em-event-large" src={photoOnly(content.eventImage) || '/images/candy-bar-category.jpg'} alt="Candy bar Emanuela" />
+           <img className="em-event-small" src={content.eventDetailImage || '/images/wedding-cake-flowers.jpg'} alt="Tort de nuntă Emanuela" />
+           <div className="em-event-badge"><strong>150 g</strong><span>recomandarea noastră / invitat</span></div>
+         </div>
+--- a/webadmin/src/App.jsx
++++ b/webadmin/src/App.jsx
+@@ -19,14 +19,17 @@
+ import PushNotifications from "./modules/PushNotifications";
+ import Statistics from "./modules/Statistics";
+ import OrderSettings from "./modules/OrderSettings";
++import Campaigns from "./modules/Campaigns";
+ 
+ import "./App.css";
++import "./responsive.css";
+ 
+ const MODULES = {
+   dashboard: Dashboard,
+   statistics: Statistics,
+   notifications: PushNotifications,
+   orderSettings: OrderSettings,
++  campaigns: Campaigns,
+   orders: Orders,
+   products: Products,
+   categories: Categories,
+--- a/webadmin/src/components/Layout.jsx
++++ b/webadmin/src/components/Layout.jsx
+@@ -7,6 +7,7 @@
+   { key: "blog", label: "Blog", icon: "✍️" },
+   { key: "candyBarSettings", label: "Candy Bar", icon: "🍬" },
+   { key: "orderSettings", label: "Setări comenzi", icon: "🕒" },
++  { key: "campaigns", label: "Campanii", icon: "🎄" },
+   { key: "orders", label: "Comenzi", icon: "🛍️" },
+   { key: "products", label: "Produse", icon: "🍰" },
+   { key: "categories", label: "Categorii", icon: "🗂️" },
+--- a/webadmin/src/components/ui.jsx
++++ b/webadmin/src/components/ui.jsx
+@@ -34,8 +34,27 @@
+   );
+ }
+ 
++// Etichete în română pentru statusurile și sursele care vin din baza de date în engleză.
++const BADGE_LABELS = {
++  pending: "În așteptare",
++  preparing: "În preparare",
++  ready: "Gata",
++  completed: "Finalizată",
++  delivered: "Livrată",
++  cancelled: "Anulată",
++  confirmed: "Confirmată",
++  new: "Nouă",
++  contacted: "Contactat",
++  quoted: "Ofertat",
++  accepted: "Acceptată",
++  rejected: "Respinsă",
++  mobile: "Aplicație",
++  site: "Site"
++};
++
+ export function Badge({ children, tone = "default" }) {
+-  return <span className={`badge badge-${tone}`}>{children}</span>;
++  const label = typeof children === "string" ? (BADGE_LABELS[children] || children) : children;
++  return <span className={`badge badge-${tone}`}>{label}</span>;
+ }
+ 
+ export function formatMoney(value) {
+--- /dev/null
++++ b/mobile/components/SeasonalCampaign.js
+@@ -0,0 +1,118 @@
++// Elementele vizuale ale campaniei de sezon (Crăciun): bannerul din catalog,
++// eticheta Golden Ticket de pe produs și alegerea zilei de ridicare la checkout.
++// Logica (ce e activ, ce produse participă) e în services/seasonalCampaign.js.
++import React from 'react';
++import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++import { describeCampaign, isCampaignActive, getCampaignPickupOptions, campaignTheme } from '../services/seasonalCampaign';
++
++const GOLD = '#C9962B';
++const PINE = '#1F5C4A';
++const RASPBERRY = '#E92D79';
++
++export function ChristmasBanner({ campaign, onPress, compact = false, inList = false }) {
++  if (!isCampaignActive(campaign)) return null;
++  const gt = campaign.goldenTicket;
++  const theme = campaignTheme(campaign);
++  return (
++    <TouchableOpacity
++      activeOpacity={0.85}
++      onPress={onPress}
++      style={[styles.banner, compact && styles.bannerCompact, inList && styles.bannerInList, { backgroundColor: theme.bannerBg, borderColor: theme.bannerBorder }]}
++    >
++      <View style={styles.bannerIcon}>
++        <Text style={styles.bannerEmoji}>{theme.emoji}</Text>
++      </View>
++      <View style={{ flex: 1 }}>
++        <Text style={styles.bannerTitle}>{campaign.title || `Oferta de ${theme.label}`}</Text>
++        <Text style={styles.bannerText}>{describeCampaign(campaign)}</Text>
++        {gt?.enabled && gt.appOrdersEligible ? (
++          <Text style={styles.bannerTicket}>✨ Cutiile asortate Premium și Deluxe pot ascunde un Golden Ticket</Text>
++        ) : null}
++      </View>
++      <Ionicons name="chevron-forward" size={18} color="#fff" />
++    </TouchableOpacity>
++  );
++}
++
++export function GoldenTicketBadge() {
++  return (
++    <View style={styles.ticketBadge}>
++      <Text style={styles.ticketBadgeText}>✨ Golden Ticket</Text>
++    </View>
++  );
++}
++
++/** Zilele de ridicare pentru o comandă de campanie (înlocuiesc intervalele obișnuite). */
++export function CampaignPickupPicker({ campaign, value, onChange, colors, delivery = false }) {
++  const options = getCampaignPickupOptions(campaign);
++  const label = campaignTheme(campaign)?.label || 'sezon'; // „Crăciun”, „Paște”: cu majusculă
++  return (
++    <View style={{ marginTop: 8 }}>
++      <Text style={[styles.pickerLabel, { color: colors?.text || '#241A1C' }]}>
++        {delivery ? `Ziua livrării (comandă de ${label}):` : `Ziua ridicării (comandă de ${label}):`}
++      </Text>
++      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickerRow}>
++        {options.map((o) => {
++          const active = value === o.key;
++          return (
++            <TouchableOpacity
++              key={o.key}
++              onPress={() => onChange(o.key)}
++              style={[styles.dateChip, active && styles.dateChipActive]}
++            >
++              <Text style={[styles.dateChipText, active && styles.dateChipTextActive]}>{o.label}</Text>
++            </TouchableOpacity>
++          );
++        })}
++      </ScrollView>
++      <View style={styles.notice}>
++        <Ionicons name="snow-outline" size={16} color={PINE} />
++        <Text style={styles.noticeText}>
++          {delivery
++            ? `Produsele de ${label} se pregătesc pentru zilele campaniei. Livrarea se face în ziua aleasă, doar în Târgu Mureș.`
++            : `Produsele de ${label} se pregătesc pentru zilele de ridicare ale campaniei. Te așteptăm în ziua aleasă, în programul locației.`}
++        </Text>
++      </View>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  banner: {
++    flexDirection: 'row', alignItems: 'center', gap: 12,
++    marginHorizontal: 16, marginTop: 12, marginBottom: 4, padding: 14, borderRadius: 18,
++    backgroundColor: PINE, borderWidth: 1, borderColor: GOLD,
++  },
++  bannerCompact: { marginTop: 8 },
++  bannerInList: { marginHorizontal: 0, marginTop: 0, marginBottom: 14 },
++  bannerIcon: {
++    width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
++    backgroundColor: 'rgba(255,255,255,0.12)',
++  },
++  bannerEmoji: { fontSize: 24 },
++  bannerTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
++  bannerText: { color: 'rgba(255,255,255,0.85)', fontSize: 12.5, marginTop: 2 },
++  bannerTicket: { color: '#F7D58B', fontSize: 12, fontWeight: '700', marginTop: 5 },
++  ticketBadge: {
++    alignSelf: 'flex-start', marginTop: 4, marginBottom: 2, paddingHorizontal: 8, paddingVertical: 3,
++    borderRadius: 999, backgroundColor: '#FFF4D6', borderWidth: 1, borderColor: GOLD,
++  },
++  ticketBadgeText: { color: '#8A5D00', fontSize: 11, fontWeight: '800' },
++  pickerLabel: { fontSize: 13, fontWeight: '700', marginBottom: 6 },
++  pickerRow: { gap: 8, paddingRight: 8 },
++  dateChip: {
++    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999,
++    borderWidth: 1, borderColor: '#E4D3B0', backgroundColor: '#FFFBF2',
++  },
++  dateChipActive: { backgroundColor: PINE, borderColor: PINE },
++  dateChipText: { color: '#5D4B2A', fontSize: 13, fontWeight: '700' },
++  dateChipTextActive: { color: '#fff' },
++  notice: {
++    flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: 10, padding: 10, borderRadius: 12,
++    backgroundColor: '#EAF4EF',
++  },
++  noticeText: { flex: 1, color: PINE, fontSize: 12.5, lineHeight: 17 },
++});
++
++export const CAMPAIGN_COLORS = { GOLD, PINE, RASPBERRY };
+--- /dev/null
++++ b/mobile/components/SeasonalEffects.js
+@@ -0,0 +1,122 @@
++// Efecte vizuale de sezon, comandate din webadmin (Campanii):
++//  - Crăciun: ninsoare;  - Paște: ouă pictate, lalele și pui care plutesc.
++// Sunt doar decor: nu prind atingeri, se opresc la „reduce motion”.
++import React, { useEffect, useMemo, useRef, useState } from 'react';
++import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
++
++const EGG_COLORS = ['#F9C5D8', '#BFE3F5', '#FFE08A', '#CDEBC5', '#E3CFF5', '#FFD0A8'];
++const rand = (a, b) => a + Math.random() * (b - a);
++
++function makeParticles(effect, count) {
++  return Array.from({ length: count }, (_, i) => {
++    if (effect === 'snow') {
++      return { id: i, kind: 'flake', size: rand(3, 8), x: rand(0, 1), dur: rand(9000, 16000), delay: rand(0, 9000), drift: rand(-40, 40), opacity: rand(0.45, 0.95) };
++    }
++    const kind = ['egg', 'egg', 'egg', 'tulip', 'chick'][i % 5];
++    return {
++      id: i, kind, size: kind === 'egg' ? rand(16, 26) : rand(18, 24), x: rand(0, 1), dur: rand(11000, 19000),
++      delay: rand(0, 11000), drift: rand(-50, 50), opacity: rand(0.8, 1), color: EGG_COLORS[i % EGG_COLORS.length],
++      spin: rand(-25, 25),
++    };
++  });
++}
++
++function PaintedEgg({ size, color }) {
++  const h = size * 1.3;
++  return (
++    <View style={{ width: size, height: h, borderRadius: size / 2, backgroundColor: color, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' }}>
++      <View style={{ position: 'absolute', top: h * 0.34, left: 0, right: 0, height: size * 0.14, backgroundColor: 'rgba(255,255,255,0.8)' }} />
++      <View style={{ position: 'absolute', top: h * 0.56, left: 0, right: 0, height: size * 0.1, backgroundColor: 'rgba(233,45,121,0.35)' }} />
++      <View style={{ position: 'absolute', top: h * 0.2, left: size * 0.3, width: size * 0.12, height: size * 0.12, borderRadius: size, backgroundColor: 'rgba(255,255,255,0.9)' }} />
++    </View>
++  );
++}
++
++function Particle({ p, height, width }) {
++  const t = useRef(new Animated.Value(0)).current;
++  useEffect(() => {
++    const loop = Animated.loop(
++      Animated.sequence([
++        Animated.delay(p.delay),
++        Animated.timing(t, { toValue: 1, duration: p.dur, easing: Easing.linear, useNativeDriver: true }),
++        Animated.timing(t, { toValue: 0, duration: 0, useNativeDriver: true }),
++      ])
++    );
++    loop.start();
++    return () => loop.stop();
++  }, [t, p.delay, p.dur]);
++
++  const translateY = t.interpolate({ inputRange: [0, 1], outputRange: [-40, height + 40] });
++  const translateX = t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, p.drift, p.drift * 0.3] });
++  const rotate = t.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${(p.spin || 0) * 4}deg`] });
++  const opacity = t.interpolate({ inputRange: [0, 0.05, 0.9, 1], outputRange: [0, p.opacity, p.opacity, 0] });
++
++  let body;
++  if (p.kind === 'flake') {
++    body = <View style={{ width: p.size, height: p.size, borderRadius: p.size, backgroundColor: '#fff', shadowColor: '#9bb', shadowOpacity: 0.5, shadowRadius: 3 }} />;
++  } else if (p.kind === 'egg') {
++    body = <PaintedEgg size={p.size} color={p.color} />;
++  } else {
++    body = <Text style={{ fontSize: p.size }}>{p.kind === 'tulip' ? '🌷' : '🐣'}</Text>;
++  }
++  return (
++    <Animated.View style={{ position: 'absolute', top: 0, left: p.x * Math.max(0, width - 30), opacity, transform: [{ translateY }, { translateX }, { rotate }] }}>
++      {body}
++    </Animated.View>
++  );
++}
++
++function useCalm() {
++  const [reduce, setReduce] = useState(false);
++  useEffect(() => {
++    let on = true;
++    AccessibilityInfo.isReduceMotionEnabled().then((v) => on && setReduce(Boolean(v))).catch(() => {});
++    return () => { on = false; };
++  }, []);
++  return reduce;
++}
++
++/** Strat peste tot ecranul (pointerEvents none). */
++export function SeasonalOverlay({ theme, count, style }) {
++  const { width, height } = useWindowDimensions();
++  const reduce = useCalm();
++  const effect = theme?.effect;
++  const n = count || (effect === 'snow' ? 26 : 12);
++  const particles = useMemo(() => (effect ? makeParticles(effect, n) : []), [effect, n]);
++  if (!effect || reduce) return null;
++  return (
++    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { zIndex: 40, elevation: 40, overflow: 'hidden' }, style]}>
++      {particles.map((p) => <Particle key={p.id} p={p} height={height} width={width} />)}
++    </View>
++  );
++}
++
++/** Decor pentru ecranul de pornire: ouă împrăștiate (Paște) sau brazi mici (Crăciun). */
++export function SeasonalSplashArt({ theme }) {
++  if (!theme) return null;
++  if (theme.id === 'paste') {
++    const eggs = [
++      { top: '13%', left: '9%', size: 30, c: 0, r: '-14deg' }, { top: '22%', right: '10%', size: 36, c: 1, r: '12deg' },
++      { top: '68%', left: '14%', size: 34, c: 2, r: '10deg' }, { top: '76%', right: '16%', size: 28, c: 4, r: '-12deg' },
++      { top: '46%', right: '5%', size: 22, c: 3, r: '18deg' }, { top: '40%', left: '4%', size: 24, c: 5, r: '-18deg' },
++    ];
++    return (
++      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
++        {eggs.map((e, i) => (
++          <View key={i} style={{ position: 'absolute', top: e.top, left: e.left, right: e.right, transform: [{ rotate: e.r }] }}>
++            <PaintedEgg size={e.size} color={EGG_COLORS[e.c]} />
++          </View>
++        ))}
++        <Text style={{ position: 'absolute', top: '30%', left: '18%', fontSize: 26 }}>🌷</Text>
++        <Text style={{ position: 'absolute', top: '58%', right: '12%', fontSize: 26 }}>🐣</Text>
++      </View>
++    );
++  }
++  return (
++    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
++      <Text style={{ position: 'absolute', top: '14%', left: '10%', fontSize: 28 }}>🎄</Text>
++      <Text style={{ position: 'absolute', top: '70%', right: '12%', fontSize: 28 }}>✨</Text>
++      <Text style={{ position: 'absolute', top: '24%', right: '9%', fontSize: 22 }}>❄️</Text>
++    </View>
++  );
++}
+--- /dev/null
++++ b/mobile/components/GoldenTicket.js
+@@ -0,0 +1,215 @@
++// Golden Ticket de Crăciun.
++// - Clientul vede ce este, premiile și CANALELE OFICIALE de revendicare din
++//   regulament (postare cu hashtag, WhatsApp, e-mail sau direct în locație).
++// - Staff-ul înregistrează în portal revendicarea făcută în locație (canal
++//   oficial, art. 4.1 b); adminul o validează după procesul-verbal.
++// Aplicația nu cere CNP sau adresa: acestea se completează pe procesul-verbal
++// de predare-primire, nu în telefon.
++import React, { useEffect, useState } from 'react';
++import { View, Text, TouchableOpacity, TextInput, StyleSheet, Alert, Linking } from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++import { addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
++import { db } from '../firebase';
++import { COLLECTIONS } from '../services/collections';
++import { formatLongDate, isCampaignActive } from '../services/seasonalCampaign';
++
++const GOLD = '#C9962B';
++const PINE = '#1F5C4A';
++
++export const isGoldenTicketOn = (campaign) => isCampaignActive(campaign) && Boolean(campaign.goldenTicket?.enabled);
++
++// ------------------------------------------------------------------ client
++export function GoldenTicketCard({ campaign, colors }) {
++  if (!isGoldenTicketOn(campaign)) return null;
++  const gt = campaign.goldenTicket;
++  const channels = [
++    gt.hashtag ? `postare publică cu tichetul și ${gt.hashtag}, cu tag @laboratoremanuela` : null,
++    gt.whatsapp ? `WhatsApp: ${gt.whatsapp}` : null,
++    gt.email ? `e-mail: ${gt.email}` : null,
++    'direct în oricare locație Laborator Emanuela',
++  ].filter(Boolean);
++
++  const howToClaim = () => Alert.alert(
++    'Ai găsit un Golden Ticket? 🎉',
++    `Nu îl arunca și nu îl deteriora. Anunță-ne, cu seria și codul de pe tichet:\n\n• ${channels.join('\n• ')}\n\n`
++      + `Termen: ${formatLongDate(gt.claimUntil)}. Premiul se acordă după validare și predarea tichetului original într-o locație.`,
++    [{ text: 'Am înțeles' }]
++  );
++
++  return (
++    <View style={[styles.card, { backgroundColor: colors?.cardBg || '#fff' }]}>
++      <View style={styles.cardHead}>
++        <View style={styles.ticketIcon}><Ionicons name="ticket" size={24} color="#fff" /></View>
++        <View style={{ flex: 1 }}>
++          <Text style={styles.cardEyebrow}>CRĂCIUN · GOLDEN TICKET</Text>
++          <Text style={[styles.cardTitle, { color: colors?.text || '#241A1C' }]}>Cutia ta poate ascunde un voucher</Text>
++        </View>
++      </View>
++      <Text style={[styles.cardText, { color: colors?.textMuted || '#7c6060' }]}>
++        Trei tichete în cutiile asortate Premium și Deluxe comandate {gt.appOrdersEligible ? 'în aplicație, pe site sau în locații' : 'pe laboratoremanuela.ro sau în locații'}, cu ridicare 22–24 decembrie. Premii: vouchere de {gt.prizes || '5.000 · 2.500 · 1.000 lei'} pentru evenimentul tău.
++      </Text>
++      <View style={styles.row}>
++        <TouchableOpacity style={styles.primary} onPress={howToClaim}>
++          <Ionicons name="sparkles" size={15} color="#fff" />
++          <Text style={styles.primaryText}>Am găsit un tichet</Text>
++        </TouchableOpacity>
++        {gt.rulesUrl ? (
++          <TouchableOpacity style={styles.secondary} onPress={() => Linking.openURL(gt.rulesUrl)}>
++            <Text style={styles.secondaryText}>Regulamentul</Text>
++          </TouchableOpacity>
++        ) : null}
++      </View>
++    </View>
++  );
++}
++
++// ------------------------------------------------------------------- staff
++const STATUS = {
++  new: { label: 'De verificat de admin', color: '#B45309', bg: '#FEF3C7' },
++  validated: { label: 'Validată (conform PV)', color: '#15803D', bg: '#DCFCE7' },
++  rejected: { label: 'Respinsă', color: '#B91C1C', bg: '#FEE2E2' },
++};
++
++export function GoldenTicketStaffPanel({ campaign, colors, user, isAdmin }) {
++  const [claims, setClaims] = useState([]);
++  const [series, setSeries] = useState('');
++  const [code, setCode] = useState('');
++  const [name, setName] = useState('');
++  const [phone, setPhone] = useState('');
++  const [saving, setSaving] = useState(false);
++
++  useEffect(() => onSnapshot(
++    query(collection(db, COLLECTIONS.GOLDEN_TICKET_CLAIMS), orderBy('createdAt', 'desc')),
++    (snap) => setClaims(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
++    (err) => console.warn('Golden Ticket claims listener failed:', err)
++  ), []);
++
++  const record = async () => {
++    if (!series.trim() || !code.trim() || !phone.trim()) {
++      Alert.alert('Lipsesc date', 'Completează seria, codul și telefonul clientului.');
++      return;
++    }
++    setSaving(true);
++    try {
++      await addDoc(collection(db, COLLECTIONS.GOLDEN_TICKET_CLAIMS), {
++        campaignId: campaign?.id || null,
++        series: series.trim().toUpperCase(),
++        code: code.trim().toUpperCase(),
++        customerName: name.trim(),
++        phone: phone.trim(),
++        channel: 'location',
++        status: 'new',
++        recordedBy: user?.uid || null,
++        recordedByName: user?.name || '',
++        createdAt: serverTimestamp(),
++      });
++      setSeries(''); setCode(''); setName(''); setPhone('');
++      Alert.alert(
++        'Revendicare înregistrată',
++        'Clientul păstrează tichetul original. Administratorul verifică seria și codul în procesul-verbal și îl contactează în cel mult 5 zile lucrătoare.\n\nCNP-ul și adresa NU se trec în aplicație: se completează pe procesul-verbal de predare-primire.'
++      );
++    } catch (e) {
++      Alert.alert('Eroare', 'Revendicarea nu a putut fi salvată.');
++    } finally {
++      setSaving(false);
++    }
++  };
++
++  const decide = (claim, status) => {
++    const validating = status === 'validated';
++    Alert.alert(
++      validating ? 'Validezi tichetul?' : 'Respingi revendicarea?',
++      validating
++        ? `Ai verificat în procesul-verbal că seria ${claim.series} și codul ${claim.code} corespund comenzii câștigătoare?`
++        : 'Seria sau codul nu corespund procesului-verbal ori tichetul e deteriorat/copiat.',
++      [
++        { text: 'Înapoi', style: 'cancel' },
++        {
++          text: validating ? 'Da, validez' : 'Da, resping',
++          style: validating ? 'default' : 'destructive',
++          onPress: () => updateDoc(doc(db, COLLECTIONS.GOLDEN_TICKET_CLAIMS, claim.id), {
++            status,
++            decidedBy: user?.uid || null,
++            decidedByName: user?.name || '',
++            decidedAt: serverTimestamp(),
++          }),
++        },
++      ]
++    );
++  };
++
++  const text = colors?.text || '#241A1C';
++  const muted = colors?.textMuted || '#7c6060';
++  const input = [styles.input, { color: text, borderColor: colors?.border || '#f0e0e8', backgroundColor: colors?.inputBg || '#fff' }];
++
++  return (
++    <View style={styles.panel}>
++      <View style={[styles.card, { backgroundColor: colors?.cardBg || '#fff' }]}>
++        <Text style={styles.cardEyebrow}>CLIENT CU TICHET LA VITRINĂ</Text>
++        <Text style={[styles.cardTitle, { color: text }]}>Înregistrează revendicarea</Text>
++        <Text style={[styles.cardText, { color: muted }]}>Copiază seria și codul de pe tichet. Nu lua tichetul: se predă după validare.</Text>
++        <TextInput style={input} placeholder="Serie (ex. GT-A)" placeholderTextColor={muted} value={series} onChangeText={setSeries} autoCapitalize="characters" />
++        <TextInput style={input} placeholder="Cod de pe tichet" placeholderTextColor={muted} value={code} onChangeText={setCode} autoCapitalize="characters" />
++        <TextInput style={input} placeholder="Numele clientului" placeholderTextColor={muted} value={name} onChangeText={setName} />
++        <TextInput style={input} placeholder="Telefon client" placeholderTextColor={muted} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
++        <TouchableOpacity style={[styles.primary, saving && { opacity: 0.6 }]} onPress={record} disabled={saving}>
++          <Ionicons name="ticket-outline" size={16} color="#fff" />
++          <Text style={styles.primaryText}>Înregistrează revendicarea</Text>
++        </TouchableOpacity>
++      </View>
++
++      <Text style={[styles.listTitle, { color: muted }]}>REVENDICĂRI ({claims.length})</Text>
++      {claims.length === 0 ? (
++        <Text style={[styles.cardText, { color: muted }]}>Nicio revendicare încă.</Text>
++      ) : claims.map((c) => {
++        const st = STATUS[c.status] || STATUS.new;
++        return (
++          <View key={c.id} style={[styles.claim, { backgroundColor: colors?.cardBg || '#fff', borderColor: colors?.border || '#f0e0e8' }]}>
++            <View style={styles.claimHead}>
++              <Text style={[styles.claimCode, { color: text }]}>{c.series} · {c.code}</Text>
++              <View style={[styles.pill, { backgroundColor: st.bg }]}><Text style={[styles.pillText, { color: st.color }]}>{st.label}</Text></View>
++            </View>
++            <Text style={[styles.cardText, { color: muted }]}>{c.customerName || 'Client'} · {c.phone}</Text>
++            {isAdmin && c.status === 'new' ? (
++              <View style={styles.row}>
++                <TouchableOpacity style={[styles.primary, { backgroundColor: PINE }]} onPress={() => decide(c, 'validated')}>
++                  <Text style={styles.primaryText}>Validează</Text>
++                </TouchableOpacity>
++                <TouchableOpacity style={styles.secondary} onPress={() => decide(c, 'rejected')}>
++                  <Text style={styles.secondaryText}>Respinge</Text>
++                </TouchableOpacity>
++              </View>
++            ) : null}
++          </View>
++        );
++      })}
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  panel: { padding: 16, gap: 10 },
++  card: { marginHorizontal: 0, marginBottom: 14, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: GOLD, gap: 8 },
++  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
++  ticketIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: GOLD },
++  cardEyebrow: { color: GOLD, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
++  cardTitle: { fontSize: 17, fontWeight: '800' },
++  cardText: { fontSize: 13, lineHeight: 18 },
++  row: { flexDirection: 'row', gap: 8, marginTop: 4, flexWrap: 'wrap' },
++  primary: {
++    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
++    backgroundColor: '#E92D79', paddingVertical: 11, paddingHorizontal: 16, borderRadius: 999,
++  },
++  primaryText: { color: '#fff', fontWeight: '800', fontSize: 14 },
++  secondary: {
++    paddingVertical: 11, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: GOLD,
++  },
++  secondaryText: { color: '#8A5D00', fontWeight: '700', fontSize: 14 },
++  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
++  listTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 1, marginTop: 8 },
++  claim: { padding: 14, borderRadius: 14, borderWidth: 1, gap: 6 },
++  claimHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
++  claimCode: { fontSize: 15, fontWeight: '800' },
++  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
++  pillText: { fontSize: 11, fontWeight: '800' },
++});
+--- /dev/null
++++ b/mobile/components/CandyBarRequest.js
+@@ -0,0 +1,175 @@
++// Cerere de ofertă Candy Bar pentru evenimente (nuntă, botez, corporate...).
++// Prețurile pe persoană sunt cele publicate pe laboratoremanuela.ro/candy-bar
++// (pachetele Basic, Premium, Deluxe). Suma afișată e o ESTIMARE: oferta finală
++// o confirmă echipa de evenimente, după degustare. Cererea ajunge în webadmin la
++// „Cereri de ofertă” (colecția offerRequests).
++import React, { useMemo, useState } from 'react';
++import { Modal, View, Text, TouchableOpacity, TextInput, ScrollView, StyleSheet, Alert } from 'react-native';
++import { Ionicons } from '@expo/vector-icons';
++import { createOfferRequest } from '../services/firestore';
++
++export const CANDY_BAR_PACKAGES = [
++  { id: 'basic', name: 'Basic', prices: { 100: 16, 150: 24, 200: 32 } },
++  { id: 'premium', name: 'Premium', prices: { 100: 18, 150: 27, 200: 36 } },
++  { id: 'deluxe', name: 'Deluxe', prices: { 100: 24, 150: 36, 200: 48 } },
++];
++const EVENTS = ['Nuntă', 'Botez', 'Aniversare', 'Corporate'];
++const GRAMS = [100, 150, 200];
++
++export function CandyBarCard({ onPress, colors }) {
++  return (
++    <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={[styles.card, { backgroundColor: colors?.cardBg || '#fff' }]}>
++      <Text style={styles.cardEmoji}>🍰</Text>
++      <View style={{ flex: 1 }}>
++        <Text style={styles.eyebrow}>EVENIMENTE</Text>
++        <Text style={[styles.cardTitle, { color: colors?.text || '#241A1C' }]}>Candy Bar pentru evenimentul tău</Text>
++        <Text style={[styles.cardText, { color: colors?.textMuted || '#7c6060' }]}>Pachete Basic, Premium, Deluxe · degustare gratuită</Text>
++      </View>
++      <Ionicons name="chevron-forward" size={18} color="#E92D79" />
++    </TouchableOpacity>
++  );
++}
++
++export function CandyBarRequestModal({ visible, onClose, user, colors }) {
++  const [eventType, setEventType] = useState('Nuntă');
++  const [pkg, setPkg] = useState('premium');
++  const [grams, setGrams] = useState(150);
++  const [guests, setGuests] = useState(80);
++  const [eventDate, setEventDate] = useState('');
++  const [name, setName] = useState(user?.name || '');
++  const [phone, setPhone] = useState(user?.phone || '');
++  const [sending, setSending] = useState(false);
++
++  const chosen = CANDY_BAR_PACKAGES.find((p) => p.id === pkg) || CANDY_BAR_PACKAGES[0];
++  const perPerson = chosen.prices[grams];
++  const estimate = useMemo(() => perPerson * guests, [perPerson, guests]);
++
++  const text = colors?.text || '#241A1C';
++  const muted = colors?.textMuted || '#7c6060';
++  const field = { color: text, backgroundColor: colors?.inputBg || colors?.cardBg || '#fff', borderColor: colors?.border || '#F0D5DF' };
++
++  const send = async () => {
++    if (!phone.trim()) {
++      Alert.alert('Telefon lipsă', 'Lasă un număr de telefon ca echipa de evenimente să te poată suna.');
++      return;
++    }
++    setSending(true);
++    try {
++      await createOfferRequest({
++        source: 'mobile_candy_bar',
++        eventType,
++        productName: `Candy Bar ${chosen.name} · ${grams} g/persoană`,
++        package: chosen.id,
++        gramsPerPerson: grams,
++        guests,
++        eventDate: eventDate.trim(),
++        estimatedTotal: estimate,
++        customerName: name.trim(),
++        phone: phone.trim(),
++        email: user?.email || '',
++        message: `${eventType}, ${guests} invitați${eventDate.trim() ? `, ${eventDate.trim()}` : ''}. Estimare din aplicație: ${estimate} lei (${perPerson} lei/persoană).`,
++        status: 'new',
++      });
++      onClose?.();
++      Alert.alert(
++        'Cererea a ajuns la echipa de evenimente 🎉',
++        'Te sunăm pentru degustarea gratuită și oferta finală. Suma din aplicație e doar orientativă.'
++      );
++    } catch (e) {
++      Alert.alert('Eroare', 'Cererea nu a putut fi trimisă. Ne poți suna la 0755.047.191.');
++    } finally {
++      setSending(false);
++    }
++  };
++
++  const Chip = ({ active, label, onPress }) => (
++    <TouchableOpacity
++      onPress={onPress}
++      style={[styles.chip, { backgroundColor: colors?.cardBg || '#fff', borderColor: colors?.border || '#F0D5DF' }, active && styles.chipActive]}
++    >
++      <Text style={[styles.chipText, { color: colors?.text || '#5d4b50' }, active && styles.chipTextActive]}>{label}</Text>
++    </TouchableOpacity>
++  );
++
++  return (
++    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
++      <View style={styles.backdrop}>
++        <View style={[styles.sheet, { backgroundColor: colors?.bg || '#FFF8F2' }]}>
++          <View style={styles.sheetHead}>
++            <Text style={[styles.sheetTitle, { color: text }]}>Cerere Candy Bar</Text>
++            <TouchableOpacity onPress={onClose}><Ionicons name="close" size={24} color={muted} /></TouchableOpacity>
++          </View>
++          <ScrollView contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
++            <Text style={[styles.label, { color: text }]}>Evenimentul</Text>
++            <View style={styles.wrap}>{EVENTS.map((e) => <Chip key={e} label={e} active={eventType === e} onPress={() => setEventType(e)} />)}</View>
++
++            <Text style={[styles.label, { color: text }]}>Pachetul</Text>
++            <View style={styles.wrap}>{CANDY_BAR_PACKAGES.map((p) => <Chip key={p.id} label={p.name} active={pkg === p.id} onPress={() => setPkg(p.id)} />)}</View>
++
++            <Text style={[styles.label, { color: text }]}>Prăjituri pe persoană</Text>
++            <View style={styles.wrap}>{GRAMS.map((g) => <Chip key={g} label={g === 150 ? '150 g (recomandat)' : `${g} g`} active={grams === g} onPress={() => setGrams(g)} />)}</View>
++
++            <Text style={[styles.label, { color: text }]}>Invitați</Text>
++            <View style={styles.stepper}>
++              <TouchableOpacity accessibilityLabel="Mai puțini invitați" style={styles.stepBtn} onPress={() => setGuests((g) => Math.max(10, g - 10))}><Text style={styles.stepText}>−10</Text></TouchableOpacity>
++              <Text style={[styles.guests, { color: text }]}>{guests} invitați</Text>
++              <TouchableOpacity accessibilityLabel="Mai mulți invitați" style={styles.stepBtn} onPress={() => setGuests((g) => Math.min(600, g + 10))}><Text style={styles.stepText}>+10</Text></TouchableOpacity>
++            </View>
++
++            <Text style={[styles.label, { color: text }]}>Data evenimentului</Text>
++            <TextInput style={[styles.input, field]} placeholder="Ex: 14 iunie 2027" placeholderTextColor={muted} value={eventDate} onChangeText={setEventDate} />
++            <Text style={[styles.label, { color: text }]}>Nume și telefon</Text>
++            <TextInput style={[styles.input, field]} placeholder="Numele tău" placeholderTextColor={muted} value={name} onChangeText={setName} />
++            <TextInput style={[styles.input, field, { marginTop: 8 }]} placeholder="Telefon pentru degustare" placeholderTextColor={muted} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
++
++            <View style={styles.estimate}>
++              <Text style={styles.estimateLabel}>ESTIMARE ORIENTATIVĂ</Text>
++              <Text style={styles.estimateValue}>{String(estimate).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} lei</Text>
++              <Text style={styles.estimateNote}>{perPerson} lei/persoană × {guests}. Oferta finală o confirmă echipa Emanuela, după degustare. Fruit-bar la cerere.</Text>
++            </View>
++
++            <TouchableOpacity style={[styles.send, sending && { opacity: 0.6 }]} onPress={send} disabled={sending}>
++              <Ionicons name="paper-plane-outline" size={18} color="#fff" />
++              <Text style={styles.sendText}>Trimite cererea</Text>
++            </TouchableOpacity>
++          </ScrollView>
++        </View>
++      </View>
++    </Modal>
++  );
++}
++
++const styles = StyleSheet.create({
++  card: {
++    flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14,
++    padding: 16, borderRadius: 18, borderWidth: 1, borderColor: '#F3C9DA',
++  },
++  cardEmoji: { fontSize: 30 },
++  eyebrow: { color: '#E92D79', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
++  cardTitle: { fontSize: 16, fontWeight: '800', marginTop: 2 },
++  cardText: { fontSize: 12.5, marginTop: 2 },
++  backdrop: { flex: 1, backgroundColor: 'rgba(20,10,14,0.45)', justifyContent: 'flex-end' },
++  sheet: { maxHeight: '92%', borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 18, paddingTop: 16 },
++  sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
++  sheetTitle: { fontSize: 20, fontWeight: '800' },
++  label: { fontSize: 13, fontWeight: '700', marginTop: 14, marginBottom: 8 },
++  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
++  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: '#F0D5DF', backgroundColor: '#fff' },
++  chipActive: { backgroundColor: '#E92D79', borderColor: '#E92D79' },
++  chipText: { fontSize: 13, fontWeight: '700', color: '#5d4b50' },
++  chipTextActive: { color: '#fff' },
++  stepper: { flexDirection: 'row', alignItems: 'center', gap: 14 },
++  stepBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, backgroundColor: '#F9E4E7' },
++  stepText: { color: '#E92D79', fontWeight: '800', fontSize: 15 },
++  guests: { fontSize: 16, fontWeight: '800' },
++  input: { borderWidth: 1, borderColor: '#F0D5DF', backgroundColor: '#fff', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
++  estimate: { marginTop: 18, padding: 14, borderRadius: 16, backgroundColor: '#FFF4D6', borderWidth: 1, borderColor: '#E9C77A' },
++  estimateLabel: { color: '#8A5D00', fontSize: 11, fontWeight: '800', letterSpacing: 1 },
++  estimateValue: { color: '#241A1C', fontSize: 24, fontWeight: '900', marginTop: 2 },
++  estimateNote: { color: '#6b5a3a', fontSize: 12.5, marginTop: 4, lineHeight: 17 },
++  send: {
++    marginTop: 16, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
++    backgroundColor: '#E92D79', paddingVertical: 14, borderRadius: 999,
++  },
++  sendText: { color: '#fff', fontSize: 16, fontWeight: '800' },
++});
+--- /dev/null
++++ b/mobile/services/seasonalCampaign.js
+@@ -0,0 +1,136 @@
++// Campania de sezon (ex. Oferta de Crăciun), citită live din documentul Firestore
++// siteContent/seasonalCampaign. Încă nu există un ecran în webadmin pentru el:
++// adminul îl editează în consola Firebase. Implicit e oprită: aplicația nu arată
++// nimic până când documentul nu are `active: true`.
++//
++// Exemplu de document:
++// {
++//   active: true, id: 'craciun-2026', title: 'Oferta de Crăciun',
++//   categoryId: 'oferta-craciun',
++//   orderFrom: '2026-11-29', orderUntil: '2026-12-18',
++//   pickupDates: ['2026-12-22', '2026-12-23', '2026-12-24'],
++//   goldenTicket: {
++//     enabled: true, productIds: ['cutie-asortata-premium', 'cutie-asortata-deluxe'],
++//     appOrdersEligible: false,      // vezi regulamentul: canalele oficiale sunt site-ul și locațiile
++//     prizes: '5.000 · 2.500 · 1.000 lei', claimUntil: '2027-01-31',
++//     whatsapp: '+40 755 047 191', email: 'officeemalab@gmail.com', hashtag: '#GoldenTicketEmanuela',
++//     rulesUrl: 'https://laboratoremanuela.ro/golden-ticket/'
++//   }
++// }
++
++export const DEFAULT_SEASONAL_CAMPAIGN = { active: false };
++
++// Temele pe care adminul le poate porni din webadmin (Campanii). Documentul
++// siteContent/seasonalCampaign are `theme`; fără el (documente vechi) e „craciun”.
++export const SEASONAL_THEMES = {
++  craciun: {
++    id: 'craciun', label: 'Crăciun', emoji: '🎄', effect: 'snow',
++    splashLine: 'Sărbători cu bunătate', splashSub: 'Oferta de Crăciun',
++    bannerBg: '#1F5C4A', bannerBorder: '#C9962B', accent: '#C9962B',
++    splashBg: '#F4F8F5', splashBlob: '#CFE6DB',
++  },
++  paste: {
++    id: 'paste', label: 'Paște', emoji: '🐣', effect: 'eggs',
++    splashLine: 'Paște fericit', splashSub: 'Dulciuri de Paște',
++    bannerBg: '#7B5BB5', bannerBorder: '#F2BF78', accent: '#F2BF78',
++    splashBg: '#FFF9EC', splashBlob: '#E9DDF7',
++  },
++};
++
++export function campaignTheme(campaign) {
++  if (!isCampaignActive(campaign)) return null;
++  return SEASONAL_THEMES[campaign.theme || 'craciun'] || SEASONAL_THEMES.craciun;
++}
++
++const TIME_ZONE = 'Europe/Bucharest';
++
++/** Data de azi în fusul orar al cofetăriei, ca „AAAA-LL-ZZ”. */
++export function todayKey(now = new Date()) {
++  const parts = new Intl.DateTimeFormat('en-CA', {
++    timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
++  }).formatToParts(now);
++  const get = (type) => parts.find((p) => p.type === type)?.value;
++  return `${get('year')}-${get('month')}-${get('day')}`;
++}
++
++const ZILE = ['Duminică', 'Luni', 'Marți', 'Miercuri', 'Joi', 'Vineri', 'Sâmbătă'];
++const LUNI = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie',
++  'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
++
++const parseKey = (key) => {
++  const [y, m, d] = String(key || '').split('-').map(Number);
++  return y && m && d ? { y, m, d, weekday: new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay() } : null;
++};
++
++/** „2026-12-22” → „Marți, 22 decembrie” (fără să depindă de datele de limbă ale telefonului). */
++export function formatPickupDate(key) {
++  const p = parseKey(key);
++  return p ? `${ZILE[p.weekday]}, ${p.d} ${LUNI[p.m - 1]}` : String(key || '');
++}
++
++/** „2026-12-18” → „18 decembrie”. */
++export function formatShortDate(key) {
++  const p = parseKey(key);
++  return p ? `${p.d} ${LUNI[p.m - 1]}` : String(key || '');
++}
++
++/** „2027-01-31” → „31 ianuarie 2027”. */
++export function formatLongDate(key) {
++  const p = parseKey(key);
++  return p ? `${p.d} ${LUNI[p.m - 1]} ${p.y}` : String(key || '');
++}
++
++/** Pornită din webadmin și, dacă are fereastră de afișare (showFrom/showUntil), în interiorul ei. */
++export function isCampaignActive(campaign, now = new Date()) {
++  if (!campaign || !campaign.active) return false;
++  const today = todayKey(now);
++  if (campaign.showFrom && today < campaign.showFrom) return false;
++  if (campaign.showUntil && today > campaign.showUntil) return false;
++  return true;
++}
++
++/** Comenzile pentru campanie se primesc doar între orderFrom și orderUntil (inclusiv). */
++export function isCampaignOrderWindowOpen(campaign, now = new Date()) {
++  if (!isCampaignActive(campaign)) return false;
++  const today = todayKey(now);
++  if (campaign.orderFrom && today < campaign.orderFrom) return false;
++  if (campaign.orderUntil && today > campaign.orderUntil) return false;
++  return true;
++}
++
++export function isCampaignProduct(product, campaign) {
++  if (!isCampaignActive(campaign) || !product) return false;
++  const categoryId = product.categoryId || product.category;
++  return Boolean(campaign.categoryId && categoryId === campaign.categoryId);
++}
++
++export function cartHasCampaignProducts(cart, campaign) {
++  return (cart || []).some((item) => isCampaignProduct(item, campaign));
++}
++
++/** Produsul poate conține un Golden Ticket (doar dacă regulamentul include comenzile din aplicație). */
++export function showsGoldenTicket(product, campaign) {
++  const gt = campaign?.goldenTicket;
++  if (!isCampaignActive(campaign) || !gt?.enabled || !gt.appOrdersEligible) return false;
++  return (gt.productIds || []).includes(product?.id);
++}
++
++/** Zilele de ridicare oferite la checkout pentru o comandă de campanie. */
++export function getCampaignPickupOptions(campaign) {
++  return (campaign?.pickupDates || []).map((key) => ({ key, label: formatPickupDate(key) }));
++}
++
++/** Rezumatul afișat în bannerul din catalog. */
++export function describeCampaign(campaign) {
++  if (!isCampaignActive(campaign)) return '';
++  const dates = campaign.pickupDates || [];
++  const first = dates[0];
++  const last = dates[dates.length - 1];
++  // „22–24 decembrie” în aceeași lună, „29 aprilie–1 mai” când trece în luna următoare.
++  const sameMonth = first && last && first.slice(0, 7) === last.slice(0, 7);
++  const pickup = dates.length
++    ? `ridicare ${sameMonth ? formatShortDate(first).split(' ')[0] : formatShortDate(first)}${last !== first ? `–${formatShortDate(last)}` : ''}`
++    : '';
++  const until = campaign.orderUntil ? `comenzi până pe ${formatShortDate(campaign.orderUntil)}` : '';
++  return [until, pickup].filter(Boolean).join('\n');
++}
+--- /dev/null
++++ b/webadmin/src/modules/Campaigns.jsx
+@@ -0,0 +1,327 @@
++import { useEffect, useMemo, useState } from "react";
++import SettingsCard, { SettingField } from "../components/SettingsCard";
++import { useCollection } from "../hooks/useCollection";
++import { createDoc, fetchDocument, saveDocument } from "../services/firestore";
++import { COLLECTIONS } from "../services/collections";
++import { Loading } from "../components/ui";
++import "./Campaigns.css";
++
++// Campaniile de sezon. Documentul siteContent/seasonalCampaign e citit live de
++// aplicația mobilă și de site: temă (zăpadă / ouă de Paște), ecran de pornire,
++// banner, zile de ridicare și, la Crăciun, Golden Ticket.
++const PRESETS = {
++  craciun: {
++    label: "Crăciun", emoji: "🎄", effect: "Ninsoare peste aplicație și site, ecran de pornire de iarnă",
++    categoryId: "oferta-craciun", categoryName: "Crăciun", categoryIcon: "🎄",
++    title: "Oferta de Crăciun",
++    orderFrom: "2026-11-29", orderUntil: "2026-12-18",
++    pickupDates: "2026-12-22, 2026-12-23, 2026-12-24"
++  },
++  paste: {
++    label: "Paște", emoji: "🐣", effect: "Ouă pictate, lalele și pui care plutesc; ecran de pornire de primăvară",
++    categoryId: "oferta-paste", categoryName: "Paște", categoryIcon: "🐣",
++    title: "Oferta de Paște",
++    // Paștele ortodox 2027: 2 mai. Date de exemplu: confirmă cu echipa.
++    orderFrom: "2027-04-12", orderUntil: "2027-04-28",
++    pickupDates: "2027-04-29, 2027-04-30, 2027-05-01"
++  }
++};
++
++const GOLDEN_DEFAULTS = {
++  enabled: true,
++  appOrdersEligible: true,
++  productIds: [],
++  prizes: "5.000 · 2.500 · 1.000 lei",
++  claimUntil: "2027-01-31",
++  whatsapp: "+40 755 047 191",
++  email: "officeemalab@gmail.com",
++  hashtag: "#GoldenTicketEmanuela",
++  rulesUrl: "https://laboratoremanuela.ro/golden-ticket/"
++};
++
++const DEFAULTS = {
++  active: false,
++  theme: "craciun",
++  id: "craciun-2026",
++  ...PRESETS.craciun,
++  showFrom: "",
++  showUntil: "",
++  goldenTicket: GOLDEN_DEFAULTS
++};
++
++const parseDates = (text) =>
++  String(text || "").split(/[,\s]+/).map((d) => d.trim()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
++
++// Idei de promoții pentru campanie: se creează ca ciorne INACTIVE, adminul le
++// verifică și le pornește din „Promoții”.
++function promoIdeas(theme, v) {
++  const p = PRESETS[theme];
++  const start = v.orderFrom ? new Date(`${v.orderFrom}T00:00:00`) : null;
++  const end = v.orderUntil ? new Date(`${v.orderUntil}T23:59:59`) : null;
++  const base = {
++    code: "", requiresCode: false, discountType: "percent", minimumOrder: 0, maximumDiscount: 0,
++    maxUses: 0, usedCount: 0, startsAt: start, endsAt: end, activeDays: [1, 2, 3, 4, 5],
++    dailyStartTime: "", dailyEndTime: "", targetProductId: null, targetCategoryId: v.categoryId || null,
++    remainingQuantity: 0, productExpiryAt: null, active: false, exclusive: false
++  };
++  return [
++    {
++      key: `${theme}-happy`, icon: "⚡", name: `Happy Hour de ${p.label.toLowerCase()}`,
++      desc: "-15% la produsele campaniei, în zilele lucrătoare, 15:00–18:00. Se aplică automat.",
++      doc: { ...base, title: `Happy Hour ${p.label}`, description: `-15% la produsele din ${p.label}, în zilele lucrătoare între 15:00 și 18:00.`, promotionKind: "happy_hour", discountValue: 15, dailyStartTime: "15:00", dailyEndTime: "18:00" }
++    },
++    {
++      key: `${theme}-cod`, icon: "🏷️", name: `Cod ${p.label.toUpperCase().replace("Ă", "A").replace("Ș", "S")}10`,
++      desc: "-10% la comenzile de minim 100 lei din campanie, cu cod introdus în coș.",
++      doc: { ...base, title: `${p.label}: -10% cu cod`, description: `Cod de reducere pentru comenzile din ${p.label}, minim 100 lei.`, promotionKind: "coupon", requiresCode: true, code: `${p.label.toUpperCase().replace("Ă", "A").replace("Ș", "S")}10`, discountValue: 10, minimumOrder: 100, activeDays: [] }
++    },
++    {
++      key: `${theme}-ultima`, icon: "🍰", name: "Prăjitura de ultimă oră",
++      desc: "Lot limitat (10 bucăți) -25% la produsele care expiră curând. Alegi produsul în Promoții.",
++      doc: { ...base, title: `${p.label}: ultima oră`, description: "Lot limitat la preț redus, pentru produse cu termen apropiat.", promotionKind: "last_hour", discountValue: 25, remainingQuantity: 10, activeDays: [0, 1, 2, 3, 4, 5, 6], dailyStartTime: "17:00", dailyEndTime: "20:00" }
++    },
++    {
++      key: `${theme}-cadou`, icon: "🎁", name: "Cadou la comenzi mari",
++      desc: "-50 lei la comenzile de minim 300 lei din campanie (reducere fixă).",
++      doc: { ...base, title: `${p.label}: -50 lei la 300 lei`, description: "Reducere fixă pentru comenzile mari din campanie.", promotionKind: "coupon", requiresCode: true, code: `${theme === "paste" ? "PASTE" : "CRACIUN"}50`, discountType: "fixed", discountValue: 50, minimumOrder: 300, activeDays: [] }
++    }
++  ];
++}
++
++export default function Campaigns() {
++  const [values, setValues] = useState(DEFAULTS);
++  const [loaded, setLoaded] = useState(false);
++  const [busy, setBusy] = useState(false);
++  const [saved, setSaved] = useState(false);
++  const [made, setMade] = useState({});
++  const { rows: categories } = useCollection(COLLECTIONS.CATEGORIES, { orderByField: "sortOrder" });
++  const { rows: products } = useCollection(COLLECTIONS.PRODUCTS, { orderByField: "sortOrder" });
++
++  useEffect(() => {
++    fetchDocument(COLLECTIONS.SITE_CONTENT, "seasonalCampaign")
++      .then((row) => {
++        if (row) {
++          setValues((cur) => ({
++            ...cur, ...row,
++            pickupDates: Array.isArray(row.pickupDates) ? row.pickupDates.join(", ") : (row.pickupDates || ""),
++            goldenTicket: { ...GOLDEN_DEFAULTS, ...(row.goldenTicket || {}) }
++          }));
++        }
++      })
++      .catch(console.error)
++      .finally(() => setLoaded(true));
++  }, []);
++
++  const set = (name, value) => setValues((cur) => ({ ...cur, [name]: value }));
++  const setGolden = (name, value) => setValues((cur) => ({ ...cur, goldenTicket: { ...cur.goldenTicket, [name]: value } }));
++  const theme = values.theme === "paste" ? "paste" : "craciun";
++  const preset = PRESETS[theme];
++
++  const pickTheme = (key) => {
++    const p = PRESETS[key];
++    setValues((cur) => ({
++      ...cur, theme: key, id: `${key}-${(p.orderFrom || "").slice(0, 4)}`, ...p,
++      pickupDates: p.pickupDates,
++      goldenTicket: key === "craciun" ? { ...cur.goldenTicket } : { ...cur.goldenTicket, enabled: false }
++    }));
++  };
++
++  const categoryMissing = values.categoryId && !categories.some((c) => c.id === values.categoryId);
++  const campaignProducts = useMemo(
++    () => products.filter((p) => p.categoryId === values.categoryId),
++    [products, values.categoryId]
++  );
++
++  // Doar câmpurile pe care le citesc aplicația și site-ul (fără textele de prezentare ale temei).
++  const buildDoc = (v) => ({
++    active: !!v.active,
++    theme: v.theme === "paste" ? "paste" : "craciun",
++    id: v.id,
++    title: v.title,
++    categoryId: v.categoryId,
++    orderFrom: v.orderFrom || "",
++    orderUntil: v.orderUntil || "",
++    pickupDates: parseDates(v.pickupDates),
++    showFrom: v.showFrom || "",
++    showUntil: v.showUntil || "",
++    goldenTicket: v.theme === "paste" ? { ...v.goldenTicket, enabled: false } : v.goldenTicket
++  });
++
++  const submit = async (event) => {
++    event?.preventDefault();
++    setBusy(true);
++    setSaved(false);
++    try {
++      await saveDocument(COLLECTIONS.SITE_CONTENT, "seasonalCampaign", buildDoc(values));
++      setSaved(true);
++      window.setTimeout(() => setSaved(false), 2500);
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  const toggleActive = async (next) => {
++    const merged = { ...values, active: next };
++    setValues(merged);
++    setBusy(true);
++    try {
++      await saveDocument(COLLECTIONS.SITE_CONTENT, "seasonalCampaign", buildDoc(merged));
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  const createCategory = async () => {
++    await createDoc(COLLECTIONS.CATEGORIES, {
++      name: preset.categoryName, slug: values.categoryId, icon: preset.categoryIcon, sortOrder: 0, active: true
++    }, values.categoryId);
++  };
++
++  const makeIdea = async (idea) => {
++    await createDoc(COLLECTIONS.PROMOTIONS, idea.doc);
++    setMade((m) => ({ ...m, [idea.key]: true }));
++  };
++
++  if (!loaded) return <Loading />;
++
++  const live = values.active;
++  return (
++    <div className="settings-stack">
++      <SettingsCard
++        title="Campanii de sezon"
++        description="Alege tema: aplicația și site-ul se îmbracă singure (ninsoare la Crăciun, ouă de Paște), cu ecran de pornire, banner și zile de ridicare. Pornești și oprești când vrei."
++        onSubmit={submit}
++        busy={busy}
++        saved={saved}
++      >
++        <div className="camp-presets">
++          {Object.entries(PRESETS).map(([key, p]) => (
++            <button type="button" key={key} className={`camp-preset ${theme === key ? "on" : ""}`} onClick={() => pickTheme(key)}>
++              <span className="emoji">{p.emoji}</span>
++              <strong>{p.label}</strong>
++              <span>{p.effect}</span>
++            </button>
++          ))}
++        </div>
++
++        <div className={`camp-status ${live ? "live" : ""}`}>
++          <span className="dot" />
++          <div>
++            <strong>{live ? `Campania „${values.title}” este ACTIVĂ` : "Nicio campanie activă"}</strong>
++            <small>{live ? "Clienții văd tema, bannerul și produsele acum, în aplicație și pe site." : "Aplicația și site-ul arată normal."}</small>
++          </div>
++          <button
++            type="button"
++            className={`camp-switch-btn ${live ? "stop" : "go"}`}
++            disabled={busy}
++            onClick={() => toggleActive(!live)}
++          >
++            {live ? "⏸ Oprește campania" : "▶ Pornește campania"}
++          </button>
++        </div>
++
++        <SettingField label="Titlul campaniei" help="Apare în banner și pe ecranul din coș.">
++          <input value={values.title || ""} onChange={(e) => set("title", e.target.value)} required />
++        </SettingField>
++        <SettingField label="Categoria produselor de campanie" help="Produsele din această categorie sunt cele cu zi de ridicare fixă.">
++          <select value={values.categoryId || ""} onChange={(e) => set("categoryId", e.target.value)}>
++            <option value={preset.categoryId}>{preset.categoryName} ({preset.categoryId})</option>
++            {categories.filter((c) => c.id !== preset.categoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
++          </select>
++        </SettingField>
++        {categoryMissing && (
++          <div className="camp-note">
++            Categoria <code>{values.categoryId}</code> nu există încă. <button type="button" className="btn" onClick={createCategory}>Creează categoria „{preset.categoryName}”</button>
++            {" "}Apoi adaugă produsele în ea din „Produse”.
++          </div>
++        )}
++
++        <SettingField label="Comenzi de la" help="Prima zi în care se primesc comenzi pentru campanie.">
++          <input type="date" value={values.orderFrom || ""} onChange={(e) => set("orderFrom", e.target.value)} />
++        </SettingField>
++        <SettingField label="Comenzi până la (inclusiv)" help="După această zi, produsele campaniei nu se mai pot comanda.">
++          <input type="date" value={values.orderUntil || ""} onChange={(e) => set("orderUntil", e.target.value)} />
++        </SettingField>
++        <SettingField label="Zile de ridicare / livrare" help="Date AAAA-LL-ZZ, separate prin virgulă. Clientul alege una dintre ele la coș." wide>
++          <input value={values.pickupDates || ""} onChange={(e) => set("pickupDates", e.target.value)} placeholder="2026-12-22, 2026-12-23, 2026-12-24" />
++        </SettingField>
++        <SettingField label="Afișează automat de la (opțional)" help="Dacă o completezi, tema apare singură de la această zi, cât timp campania e pornită.">
++          <input type="date" value={values.showFrom || ""} onChange={(e) => set("showFrom", e.target.value)} />
++        </SettingField>
++        <SettingField label="Ascunde automat după (opțional)" help="Tema dispare singură după această zi.">
++          <input type="date" value={values.showUntil || ""} onChange={(e) => set("showUntil", e.target.value)} />
++        </SettingField>
++        {theme === "paste" && (
++          <div className="camp-note">Datele propuse pentru Paște sunt un exemplu (Paștele ortodox 2027 cade pe 2 mai). Confirmă perioada reală cu echipa Emanuela.</div>
++        )}
++      </SettingsCard>
++
++      {theme === "craciun" && (
++        <SettingsCard
++          title="Golden Ticket de Crăciun"
++          description="Campania cu 3 tichete câștigătoare în cutiile asortate Premium și Deluxe. Reguli din regulamentul oficial."
++          onSubmit={submit}
++          busy={busy}
++          saved={saved}
++        >
++          <label className="order-setting-toggle wide">
++            <input type="checkbox" checked={!!values.goldenTicket.enabled} onChange={(e) => setGolden("enabled", e.target.checked)} />
++            <span><strong>Arată Golden Ticket în aplicație</strong><small>Cardul din „Oferte” și tabul „Ticket” pentru staff.</small></span>
++          </label>
++          <label className="order-setting-toggle wide">
++            <input type="checkbox" checked={!!values.goldenTicket.appOrdersEligible} onChange={(e) => setGolden("appOrdersEligible", e.target.checked)} />
++            <span>
++              <strong>Comenzile din aplicație participă la tragere</strong>
++              <small>Tichetele sunt și în comenzile din aplicație. Regulamentul de pe site numește site-ul și locațiile, deci publică un act adițional pe laboratoremanuela.ro înainte să pornești campania.</small>
++            </span>
++          </label>
++          <SettingField label="Produse cu tichet" help="Cutiile care pot ascunde un Golden Ticket." wide>
++            <div className="camp-checks">
++              {campaignProducts.length === 0 && <small>Nu există produse în categoria campaniei.</small>}
++              {campaignProducts.map((p) => (
++                <label key={p.id}>
++                  <input
++                    type="checkbox"
++                    checked={values.goldenTicket.productIds.includes(p.id)}
++                    onChange={(e) => setGolden("productIds", e.target.checked
++                      ? [...values.goldenTicket.productIds, p.id]
++                      : values.goldenTicket.productIds.filter((x) => x !== p.id))}
++                  />
++                  {p.name}
++                </label>
++              ))}
++            </div>
++          </SettingField>
++          <SettingField label="Premii (text afișat)"><input value={values.goldenTicket.prizes} onChange={(e) => setGolden("prizes", e.target.value)} /></SettingField>
++          <SettingField label="Termen de revendicare"><input type="date" value={values.goldenTicket.claimUntil} onChange={(e) => setGolden("claimUntil", e.target.value)} /></SettingField>
++          <SettingField label="WhatsApp"><input value={values.goldenTicket.whatsapp} onChange={(e) => setGolden("whatsapp", e.target.value)} /></SettingField>
++          <SettingField label="E-mail"><input value={values.goldenTicket.email} onChange={(e) => setGolden("email", e.target.value)} /></SettingField>
++          <SettingField label="Hashtag"><input value={values.goldenTicket.hashtag} onChange={(e) => setGolden("hashtag", e.target.value)} /></SettingField>
++          <SettingField label="Link regulament"><input value={values.goldenTicket.rulesUrl} onChange={(e) => setGolden("rulesUrl", e.target.value)} /></SettingField>
++        </SettingsCard>
++      )}
++
++      <SettingsCard
++        title={`Idei de promoții pentru ${preset.label}`}
++        description="Un click creează promoția ca ciornă INACTIVĂ, cu datele campaniei. O verifici și o pornești din „Promoții”."
++        onSubmit={(e) => e.preventDefault()}
++        busy={false}
++        saved={false}
++      >
++        <div className="camp-ideas">
++          {promoIdeas(theme, values).map((idea) => (
++            <div className="camp-idea" key={idea.key}>
++              <div>
++                <h4>{idea.icon} {idea.name}</h4>
++                <p>{idea.desc}</p>
++              </div>
++              {made[idea.key]
++                ? <span className="made">✓ Creată (inactivă)</span>
++                : <button type="button" className="btn" onClick={() => makeIdea(idea)}>Creează ciornă</button>}
++            </div>
++          ))}
++        </div>
++      </SettingsCard>
++    </div>
++  );
++}
+--- /dev/null
++++ b/webadmin/src/modules/Campaigns.css
+@@ -0,0 +1,35 @@
++.camp-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; grid-column: 1 / -1; }
++.camp-preset { text-align: left; border: 2px solid var(--border); border-radius: 16px; padding: 16px; background: var(--panel); cursor: pointer; display: grid; gap: 4px; }
++.camp-preset:hover { border-color: #e92d79; }
++.camp-preset.on { border-color: #e92d79; box-shadow: 0 0 0 3px rgba(233, 45, 121, .12); }
++.camp-preset .emoji { font-size: 30px; }
++.camp-preset strong { font-size: 16px; }
++.camp-preset span { color: var(--muted); font-size: 13px; }
++.camp-status { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border); background: #fbf7f2; }
++.camp-status.live { background: #ecf8f0; border-color: #b7e2c4; }
++.camp-status .dot { width: 12px; height: 12px; border-radius: 50%; background: #b9a9a3; flex: none; }
++.camp-status.live .dot { background: #1a9d4d; box-shadow: 0 0 0 5px rgba(26, 157, 77, .18); }
++.camp-status small { display: block; color: var(--muted); }
++.camp-switch { margin-left: auto; }
++.camp-note { grid-column: 1 / -1; background: #fff6e0; border: 1px solid #ecd28a; border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.45; }
++.camp-checks { display: grid; gap: 6px; max-height: 190px; overflow: auto; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
++.camp-checks label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
++.camp-ideas { display: grid; gap: 12px; grid-column: 1 / -1; }
++.camp-idea { display: flex; gap: 14px; align-items: center; justify-content: space-between; border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
++.camp-idea h4 { margin: 0 0 2px; font-size: 15px; }
++.camp-idea p { margin: 0; color: var(--muted); font-size: 13px; }
++.camp-idea .made { color: #1a9d4d; font-weight: 600; font-size: 13px; white-space: nowrap; }
++
++.camp-switch-btn { margin-left: auto; border: 0; border-radius: 999px; padding: 11px 20px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap; }
++.camp-switch-btn.go { background: #e92d79; color: #fff; }
++.camp-switch-btn.go:hover { background: #c42268; }
++.camp-switch-btn.stop { background: #fff; color: #b42318; border: 1px solid #f0c5c0; }
++.camp-switch-btn.stop:hover { background: #fff3f2; }
++.camp-switch-btn:disabled { opacity: .6; cursor: wait; }
++.setting-field select { width: 100%; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px; background: #fff; color: var(--text); font: inherit; font-weight: 500; }
++.setting-field select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(233,45,121,.08); }
++@media (max-width: 640px) {
++  .camp-status { flex-wrap: wrap; }
++  .camp-switch-btn { margin-left: 0; width: 100%; }
++  .camp-idea { flex-direction: column; align-items: stretch; }
++}
+--- /dev/null
++++ b/webadmin/src/responsive.css
+@@ -0,0 +1,24 @@
++/* Webadmin pe ecrane înguste: meniul devine o bară sus, cu derulare pe orizontală. */
++@media (max-width: 860px) {
++  .admin-app { flex-direction: column; }
++  .admin-sidebar { width: 100%; height: auto; position: sticky; top: 0; z-index: 30; flex-direction: row; align-items: center; overflow: hidden; }
++  .admin-brand { padding: 10px 14px; border-bottom: 0; flex: none; }
++  .admin-brand span { display: none; }
++  .admin-logo { font-size: 24px; }
++  .admin-brand h2 { font-size: 14px; white-space: nowrap; }
++  .admin-nav { display: flex; flex: 1; gap: 4px; padding: 8px 6px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
++  .nav-item { width: auto; white-space: nowrap; padding: 9px 12px; flex: none; }
++  .admin-footer { display: none; }
++  .admin-header { position: static; padding: 14px 16px; }
++  .admin-content { padding: 14px; }
++  .settings-card { padding: 16px; }
++  .settings-card-head { flex-direction: column; gap: 12px; }
++  table { font-size: 13px; }
++}
++
++/* Tabelele se derulează pe orizontală în loc să fie tăiate. */
++@media (max-width: 860px) {
++  .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
++  .table-responsive .admin-table { min-width: 640px; }
++  .card { overflow-x: auto; }
++}
+--- /dev/null
++++ b/site/src/services/seasonalCampaign.js
+@@ -0,0 +1,64 @@
++// Campania de sezon (Crăciun / Paște), pornită din webadmin → Campanii.
++// Documentul siteContent/seasonalCampaign e citit live; ultima valoare e ținută
++// în localStorage ca tema să apară din prima secundă la următoarea vizită.
++import { useEffect, useState } from 'react';
++import { doc, onSnapshot } from 'firebase/firestore';
++import { db } from '../firebase';
++
++const CACHE_KEY = 'emanuela_seasonal_campaign';
++
++export const SEASONAL_THEMES = {
++  craciun: { id: 'craciun', label: 'Crăciun', emoji: '🎄', effect: 'snow', splashLine: 'Sărbători cu bunătate', accent: '#1f5c4a' },
++  paste: { id: 'paste', label: 'Paște', emoji: '🐣', effect: 'eggs', splashLine: 'Paște fericit', accent: '#7b5bb5' },
++};
++
++const todayKey = () => {
++  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Bucharest', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
++  const g = (t) => p.find((x) => x.type === t)?.value;
++  return `${g('year')}-${g('month')}-${g('day')}`;
++};
++
++export function isCampaignActive(c) {
++  if (!c || !c.active) return false;
++  const today = todayKey();
++  if (c.showFrom && today < c.showFrom) return false;
++  if (c.showUntil && today > c.showUntil) return false;
++  return true;
++}
++
++export function campaignTheme(c) {
++  if (!isCampaignActive(c)) return null;
++  return SEASONAL_THEMES[c.theme || 'craciun'] || SEASONAL_THEMES.craciun;
++}
++
++const readCache = () => {
++  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { return null; }
++};
++
++let current = readCache();
++const listeners = new Set();
++let started = false;
++
++function start() {
++  if (started) return;
++  started = true;
++  onSnapshot(
++    doc(db, 'siteContent', 'seasonalCampaign'),
++    (snap) => {
++      current = snap.exists() ? snap.data() : null;
++      try { localStorage.setItem(CACHE_KEY, JSON.stringify(current)); } catch { /* ignorăm */ }
++      listeners.forEach((fn) => fn(current));
++    },
++    () => { /* fără campanie dacă nu se poate citi */ }
++  );
++}
++
++export function useSeasonalCampaign() {
++  const [campaign, setCampaign] = useState(current);
++  useEffect(() => {
++    start();
++    listeners.add(setCampaign);
++    return () => listeners.delete(setCampaign);
++  }, []);
++  return campaign;
++}
+--- /dev/null
++++ b/site/src/components/SeasonalTheme.jsx
+@@ -0,0 +1,124 @@
++// Efecte de sezon pe site: ninsoare (Crăciun) sau ouă de Paște. Doar decor:
++// nu prinde click-uri, se oprește la „reduce motion”, se vede cât timp campania
++// e pornită în webadmin.
++import { useMemo, useState } from 'react';
++import { Link } from 'react-router-dom';
++import { campaignTheme, useSeasonalCampaign } from '../services/seasonalCampaign';
++import './SeasonalTheme.css';
++
++const EGG_COLORS = ['#f9c5d8', '#bfe3f5', '#ffe08a', '#cdebc5', '#e3cff5', '#ffd0a8'];
++const r = (a, b) => a + Math.random() * (b - a);
++
++function useParticles(effect, count) {
++  return useMemo(() => Array.from({ length: count }, (_, i) => ({
++    id: i,
++    left: r(0, 100),
++    size: effect === 'snow' ? r(3, 8) : r(16, 26),
++    dur: effect === 'snow' ? r(9, 16) : r(12, 20),
++    delay: -r(0, 18),
++    drift: r(-60, 60),
++    opacity: effect === 'snow' ? r(0.45, 0.95) : r(0.85, 1),
++    color: EGG_COLORS[i % EGG_COLORS.length],
++    kind: effect === 'snow' ? 'flake' : ['egg', 'egg', 'egg', 'tulip', 'chick'][i % 5],
++    spin: r(-40, 40),
++  })), [effect, count]);
++}
++
++function Particles({ effect, count }) {
++  const parts = useParticles(effect, count);
++  return parts.map((p) => (
++    <span
++      key={p.id}
++      className={`sx-p sx-${p.kind}`}
++      style={{
++        left: `${p.left}%`,
++        '--s': `${p.size}px`,
++        '--c': p.color,
++        '--drift': `${p.drift}px`,
++        '--spin': `${p.spin * 6}deg`,
++        opacity: p.opacity,
++        animationDuration: `${p.dur}s`,
++        animationDelay: `${p.delay}s`,
++      }}
++    >
++      {p.kind === 'tulip' ? '🌷' : p.kind === 'chick' ? '🐣' : null}
++    </span>
++  ));
++}
++
++const LUNI = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iulie', 'august', 'septembrie', 'octombrie', 'noiembrie', 'decembrie'];
++const shortDate = (key) => {
++  const [y, m, d] = String(key || '').split('-').map(Number);
++  return y && m && d ? `${d} ${LUNI[m - 1]}` : '';
++};
++
++/** Strat peste tot site-ul + o etichetă mică, care se poate închide, spre oferta campaniei. */
++export default function SeasonalTheme() {
++  const campaign = useSeasonalCampaign();
++  const theme = campaignTheme(campaign);
++  const [closed, setClosed] = useState(() => {
++    try { return sessionStorage.getItem('emanuela_pill_closed') === '1'; } catch { return false; }
++  });
++  if (!theme) return null;
++  const until = shortDate(campaign.orderUntil);
++  const close = () => {
++    setClosed(true);
++    try { sessionStorage.setItem('emanuela_pill_closed', '1'); } catch { /* ignorăm */ }
++  };
++  return (
++    <>
++      <div className={`sx-layer sx-theme-${theme.id}`} aria-hidden="true">
++        <Particles effect={theme.effect} count={theme.effect === 'snow' ? 60 : 16} />
++      </div>
++      {!closed && (
++        <div className={`sx-pill sx-theme-${theme.id}`}>
++          <Link to="/meniu" className="sx-pill-link">
++            <span className="sx-pill-emoji">{theme.emoji}</span>
++            <span className="sx-pill-text">
++              <strong>{campaign.title || `Oferta de ${theme.label}`}</strong>
++              {until ? <small>comenzi până pe {until}</small> : null}
++            </span>
++            <span className="sx-pill-go">Vezi ofertele →</span>
++          </Link>
++          <button type="button" className="sx-pill-x" onClick={close} aria-label="Închide mesajul">×</button>
++        </div>
++      )}
++    </>
++  );
++}
++
++/** Decor pentru ecranul de pornire (ouă împrăștiate / brazi + ninsoare mai deasă). */
++export function SeasonalSplashArt() {
++  const theme = campaignTheme(useSeasonalCampaign());
++  if (!theme) return null;
++  return (
++    <>
++      <div className={`sx-splash-art sx-theme-${theme.id}`} aria-hidden="true">
++        {theme.id === 'paste' ? (
++          <>
++            {EGG_COLORS.map((c, i) => <span key={c} className={`sx-splash-egg e${i + 1}`} style={{ '--c': c }} />)}
++            <span className="sx-splash-emoji t1">🌷</span>
++            <span className="sx-splash-emoji t2">🐣</span>
++            <span className="sx-splash-emoji t3">🌷</span>
++          </>
++        ) : (
++          <>
++            <span className="sx-splash-emoji t1">🎄</span>
++            <span className="sx-splash-emoji t2">✨</span>
++            <span className="sx-splash-emoji t3">❄️</span>
++          </>
++        )}
++      </div>
++      <div className={`sx-layer sx-theme-${theme.id}`} aria-hidden="true">
++        <Particles effect={theme.effect} count={theme.effect === 'snow' ? 70 : 20} />
++      </div>
++    </>
++  );
++}
++
++/** Eticheta de sub tagline, „Paște fericit” / „Sărbători cu bunătate”. */
++export function SeasonalSplashLine() {
++  const theme = campaignTheme(useSeasonalCampaign());
++  if (!theme) return null;
++  return <span className="sx-splash-line" style={{ color: theme.accent }}>{theme.emoji} {theme.splashLine}</span>;
++}
+--- /dev/null
++++ b/site/src/components/SeasonalTheme.css
+@@ -0,0 +1,48 @@
++.sx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 900; overflow: hidden; }
++.sx-p { position: absolute; top: -40px; will-change: transform; animation-name: sx-fall; animation-timing-function: linear; animation-iteration-count: infinite; }
++.sx-flake { width: var(--s); height: var(--s); border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(120, 140, 170, .55); }
++.sx-egg { width: var(--s); height: calc(var(--s) * 1.3); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background:
++  linear-gradient(transparent 38%, rgba(255,255,255,.8) 38% 50%, transparent 50% 62%, rgba(233,45,121,.35) 62% 70%, transparent 70%), var(--c);
++  border: 1px solid rgba(0,0,0,.06); animation-name: sx-fall-spin; }
++.sx-tulip, .sx-chick { font-size: calc(var(--s) + 4px); line-height: 1; animation-name: sx-fall-spin; }
++@keyframes sx-fall { 0% { transform: translate3d(0,-40px,0); } 50% { transform: translate3d(calc(var(--drift)*.6), 52vh, 0); } 100% { transform: translate3d(var(--drift), 108vh, 0); } }
++@keyframes sx-fall-spin { 0% { transform: translate3d(0,-40px,0) rotate(0); } 50% { transform: translate3d(calc(var(--drift)*.6), 52vh, 0) rotate(calc(var(--spin)/2)); } 100% { transform: translate3d(var(--drift), 108vh, 0) rotate(var(--spin)); } }
++@media (prefers-reduced-motion: reduce) { .sx-layer { display: none; } }
++
++/* Ecran de pornire */
++.sx-splash-art { position: absolute; inset: 0; pointer-events: none; }
++.sx-splash-art.sx-theme-paste { background: radial-gradient(120% 80% at 50% 42%, rgba(233, 221, 247, .55), rgba(255, 249, 236, 0) 62%), #fff9ec; }
++.sx-splash-art.sx-theme-craciun { background: radial-gradient(120% 80% at 50% 42%, rgba(207, 230, 219, .6), rgba(244, 248, 245, 0) 62%), #f4f8f5; }
++.sx-splash-egg { position: absolute; width: 34px; height: 44px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; border: 1px solid rgba(0,0,0,.06);
++  background: linear-gradient(transparent 38%, rgba(255,255,255,.8) 38% 50%, transparent 50% 62%, rgba(233,45,121,.35) 62% 70%, transparent 70%), var(--c); animation: sx-bob 3.6s ease-in-out infinite; }
++.sx-splash-egg.e1 { top: 14%; left: 10%; transform: rotate(-14deg); } .sx-splash-egg.e2 { top: 22%; right: 12%; width: 42px; height: 54px; transform: rotate(12deg); animation-delay: -.8s; }
++.sx-splash-egg.e3 { bottom: 20%; left: 16%; width: 40px; height: 52px; transform: rotate(10deg); animation-delay: -1.4s; } .sx-splash-egg.e4 { bottom: 14%; right: 18%; transform: rotate(-12deg); animation-delay: -2s; }
++.sx-splash-egg.e5 { top: 48%; right: 5%; width: 26px; height: 34px; transform: rotate(18deg); animation-delay: -.4s; } .sx-splash-egg.e6 { top: 42%; left: 5%; width: 28px; height: 36px; transform: rotate(-18deg); animation-delay: -1.1s; }
++.sx-splash-emoji { position: absolute; font-size: 30px; animation: sx-bob 4s ease-in-out infinite; }
++.sx-splash-emoji.t1 { top: 30%; left: 20%; } .sx-splash-emoji.t2 { bottom: 28%; right: 14%; animation-delay: -1s; } .sx-splash-emoji.t3 { top: 12%; right: 30%; animation-delay: -2s; }
++@keyframes sx-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
++.sx-splash-line { display: block; margin-top: 10px; font-size: 18px; font-weight: 700; text-align: center; letter-spacing: .02em; }
++@media (prefers-reduced-motion: reduce) { .sx-splash-egg, .sx-splash-emoji { animation: none; } }
++
++/* Eticheta spre oferta campaniei: jos-stânga, mică, se poate închide */
++.sx-pill { position: fixed; left: 16px; bottom: 16px; z-index: 900; display: flex; align-items: center; border-radius: 999px; color: #fff;
++  box-shadow: 0 10px 30px rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.25); max-width: calc(100vw - 96px); }
++.sx-pill.sx-theme-craciun { background: #1f5c4a; border-color: #c9962b; }
++.sx-pill.sx-theme-paste { background: #7b5bb5; border-color: #f2bf78; }
++.sx-pill-link { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 12px; color: inherit; text-decoration: none; min-width: 0; }
++.sx-pill-emoji { font-size: 24px; line-height: 1; }
++.sx-pill-text { min-width: 0; }
++.sx-pill strong { display: block; font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
++.sx-pill small { display: block; font-size: 12px; opacity: .85; white-space: nowrap; }
++.sx-pill-go { font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.18); white-space: nowrap; margin-left: 4px; }
++.sx-pill-x { border: 0; background: none; color: rgba(255,255,255,.8); font-size: 22px; line-height: 1; padding: 6px 14px 8px 8px; cursor: pointer; }
++.sx-pill-x:hover { color: #fff; }
++@media (max-width: 560px) {
++  .sx-pill-go, .sx-pill small { display: none; }
++  .sx-pill { left: 12px; bottom: 12px; max-width: calc(100vw - 100px); }
++  .sx-pill-link { padding: 6px 4px 6px 10px; }
++}
++
++/* Pe ecranul de pornire, ouăle și zăpada trec în spatele siglei, nu peste ea. */
++.cch-splash .sx-layer { z-index: 0; position: absolute; }
++.cch-splash .cch-splash-stage { z-index: 1; }

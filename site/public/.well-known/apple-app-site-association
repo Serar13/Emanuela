@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "9F4TH4U9KQ.ro.laboratoremanuela.app",
+        "paths": [
+          "/resetare-parola*",
+          "/__/auth/links*"
+        ]
+      }
+    ]
+  }
+}

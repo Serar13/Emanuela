@@ -17,17 +17,65 @@
       "ios",
       "android"
     ],
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permite aplicației Laborator Emanuela să scaneze codul QR al comenzii."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#E92D79",
+          "defaultChannel": "orders"
+        }
+      ]
+    ],
     "ios": {
       "bundleIdentifier": "ro.laboratoremanuela.app",
       "buildNumber": "1",
       "supportsTablet": false,
+      "associatedDomains": [
+        "applinks:laborator-emanuela.web.app"
+      ],
+      "entitlements": {
+        "aps-environment": "production"
+      },
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Permite aplicației Laborator Emanuela să se conecteze la serverul local de dezvoltare."
+        "NSLocalNetworkUsageDescription": "Permite aplicației Laborator Emanuela să se conecteze la serverul local de dezvoltare.",
+        "NSCameraUsageDescription": "Permite aplicației Laborator Emanuela să scaneze codul QR al comenzii.",
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       }
     },
     "android": {
       "package": "ro.laboratoremanuela.app",
       "versionCode": 1,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "laborator-emanuela.web.app",
+              "pathPrefix": "/resetare-parola"
+            },
+            {
+              "scheme": "https",
+              "host": "laborator-emanuela.web.app",
+              "pathPrefix": "/__/auth/links"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#FFF8F2"

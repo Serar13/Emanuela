@@ -19,13 +19,14 @@ export default function Login() {
     try {
       await login(email.trim(), password);
     } catch (err) {
-      console.error("Login error:", err);
       if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
         setError("Email sau parolă incorecte. Verifică datele introduse.");
       } else if (err.code === "auth/too-many-requests") {
         setError("Prea multe încercări nereușite. Te rugăm să aștepți câteva minute sau să resetezi parola.");
+      } else if (err.code === "auth/network-request-failed") {
+        setError("Nu ne-am putut conecta la Firebase. Verifică internetul și încearcă din nou.");
       } else {
-        setError(err.message || "A apărut o eroare la autentificare.");
+        setError("A apărut o eroare la autentificare. Încearcă din nou.");
       }
     } finally {
       setBusy(false);
@@ -45,7 +46,6 @@ export default function Login() {
       await resetPassword(email.trim());
       setSuccess(`Am trimis linkul de resetare pe adresa ${email.trim()}. Verifică inbox-ul și folderul Spam.`);
     } catch (err) {
-      console.error("Reset password error:", err);
       if (err.code === "auth/user-not-found") {
         setError("Nu există niciun cont asociat acestei adrese de email.");
       } else {
@@ -84,7 +84,7 @@ export default function Login() {
             <span>Catalog</span>
             <span>Comenzi</span>
             <span>Locații</span>
-            <span>Rezervări 2D</span>
+            <span>Comenzi & ridicare</span>
             <span>Notificări Push</span>
           </div>
         </section>

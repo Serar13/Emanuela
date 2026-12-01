@@ -14,18 +14,28 @@ import {
   TextInput
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import QRCode from 'react-native-qrcode-svg';
 import { useApp } from '../context/AppContext';
 import AiInquiryModal from '../components/AiInquiryModal';
+import { evaluatePromotion, findBestPromotion } from '../services/promotionEngine';
+import { getDeliveryAvailability } from '../services/deliveryAvailability';
+import {
+  cartHasCampaignProducts, isCampaignOrderWindowOpen, showsGoldenTicket,
+  getCampaignPickupOptions, formatPickupDate, formatShortDate, campaignTheme
+} from '../services/seasonalCampaign';
+import { ChristmasBanner, GoldenTicketBadge, CampaignPickupPicker } from '../components/SeasonalCampaign';
 
 const FALLBACK_LOCATIONS = ['Târgu Mureș', 'Câmpia Turzii'];
 
-export default function HomeScreen() {
+export default function HomeScreen({ route }) {
   const {
     cart, addToCart, removeFromCart, updateQuantity, clearCart,
     placeOrder, colors, isLoggedIn, requestAuth: openAuth, t,
-    products, categories: catalogCategories, productsLoading, locations
+    products, categories: catalogCategories, productsLoading, locations, offers, orderSettings,
+    seasonalCampaign
   } = useApp();
   const styles = getStyles(colors);
+  const quickMode = Boolean(route?.params?.quickMode);
 
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [cartVisible, setCartVisible] = useState(false);
@@ -48,8 +58,31 @@ export default function HomeScreen() {
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryCity, setDeliveryCity] = useState('Târgu Mureș');
   const [deliveryNotes, setDeliveryNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState('card_stripe'); // 'card_stripe' | 'cash_pos'
+  const [paymentMethod, setPaymentMethod] = useState('cash_pos'); // plata online (card_stripe) se activează după integrarea cu procesatorul
   const [isProcessingOrder, setIsProcessingOrder] = useState(false);
+  const [pickupSlot, setPickupSlot] = useState('Cât mai repede (30-45 min)');
+  const [campaignPickupDate, setCampaignPickupDate] = useState(null);
+  const [promoCode, setPromoCode] = useState('');
+  const [selectedPromotion, setSelectedPromotion] = useState(null);
+  const [promoMessage, setPromoMessage] = useState('');
+  const [orderConfirmation, setOrderConfirmation] = useState(null);
+  const [availabilityTick, setAvailabilityTick] = useState(Date.now());
+
+  const deliveryAvailability = useMemo(
+    () => getDeliveryAvailability(orderSettings, new Date(availabilityTick)),
+    [availabilityTick, orderSettings]
+  );
+
+  useEffect(() => {
+    const timer = setInterval(() => setAvailabilityTick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!deliveryAvailability.isAvailable && fulfillmentType === 'delivery') {
+      setFulfillmentType('pickup');
+    }
+  }, [deliveryAvailability.isAvailable, fulfillmentType]);
 
   // Surprise Gift Delivery States
   const [isGiftSurprise, setIsGiftSurprise] = useState(false);
@@ -65,6 +98,10 @@ export default function HomeScreen() {
   }, [locations]);
 
   const [pickupLocation, setPickupLocation] = useState(FALLBACK_LOCATIONS[0]);
+  // Când se încarcă locațiile reale, ridicarea pornește din prima (nu din „Târgu Mureș”, care nu e o cofetărie).
+  useEffect(() => {
+    if (locationNames.length > 0 && !locationNames.includes(pickupLocation)) setPickupLocation(locationNames[0]);
+  }, [locationNames, pickupLocation]);
 
   const selectedLocationObj = useMemo(
     () => (locations || []).find(l => l.name === pickupLocation),
@@ -76,6 +113,37 @@ export default function HomeScreen() {
     : products.filter(p => p.category === selectedCategory);
 
   const cartTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const promoOptions = useMemo(() => ({ items: cart, subtotal: cartTotal }), [cart, cartTotal]);
+  const automaticPromotion = findBestPromotion(offers, promoOptions);
+  const selectedPromotionResult = selectedPromotion ? evaluatePromotion(selectedPromotion, promoOptions) : null;
+  const effectivePromotion = selectedPromotionResult?.valid && (!automaticPromotion.valid || selectedPromotionResult.discount >= automaticPromotion.discount)
+    ? selectedPromotionResult
+    : automaticPromotion;
+  const discountAmount = effectivePromotion.valid ? effectivePromotion.discount : 0;
+  const finalTotal = Math.max(0, cartTotal - discountAmount);
+
+  const getProductDeal = (product) => findBestPromotion(offers, {
+    items: [{ ...product, productId: product.id, quantity: 1 }],
+    subtotal: product.price,
+    now: new Date(availabilityTick)
+  });
+
+  const applyPromoCode = () => {
+    const result = findBestPromotion(offers, promoOptions, promoCode);
+    if (!result.valid) {
+      setSelectedPromotion(null);
+      setPromoMessage(result.reason || 'Codul nu poate fi aplicat.');
+      return;
+    }
+    if (automaticPromotion.valid && automaticPromotion.discount > result.discount) {
+      setSelectedPromotion(null);
+      setPromoMessage(`Happy Hour este mai avantajos (-${automaticPromotion.discount.toFixed(2)} RON).`);
+      return;
+    }
+    setSelectedPromotion(result.promotion);
+    setPromoCode(String(result.promotion.code || '').toUpperCase());
+    setPromoMessage(`Cod aplicat: -${result.discount.toFixed(2)} RON`);
+  };
 
   // Toast notification in the app's style
   const showToast = (item) => {
@@ -99,6 +167,10 @@ export default function HomeScreen() {
   };
 
   const handleAddToCart = (item) => {
+    if (item.availability === 'out_of_stock') {
+      Alert.alert('Produs epuizat', `${item.name} este epuizat temporar în vitrină. Revino mai târziu sau alege alt produs.`);
+      return;
+    }
     addToCart(item);
     showToast(item);
   };
@@ -165,10 +237,35 @@ export default function HomeScreen() {
       return;
     }
 
+    const soldOutItem = cart.find((i) => products.find((p) => p.id === i.id)?.availability === 'out_of_stock');
+    if (soldOutItem) {
+      Alert.alert('Produs epuizat', `${soldOutItem.name} s-a epuizat între timp. Scoate-l din coș ca să poți trimite comanda.`);
+      return;
+    }
+
+    if (fulfillmentType === 'delivery' && !getDeliveryAvailability(orderSettings).isAvailable) {
+      setFulfillmentType('pickup');
+      Alert.alert('Livrarea este închisă', deliveryAvailability.message);
+      return;
+    }
+
     if (fulfillmentType === 'delivery' && !deliveryAddress.trim()) {
       Alert.alert('Adresă lipsă', 'Te rugăm să introduci adresa de livrare pentru a putea trimite comanda.');
       return;
     }
+
+    // Comenzile de Crăciun: doar în perioada campaniei și pe o zi de ridicare a ei.
+    const isCampaignOrder = cartHasCampaignProducts(cart, seasonalCampaign);
+    const campaignDate = campaignPickupDate || getCampaignPickupOptions(seasonalCampaign)[0]?.key || null;
+    if (isCampaignOrder && !isCampaignOrderWindowOpen(seasonalCampaign)) {
+      Alert.alert(
+        `Comenzile de ${campaignTheme(seasonalCampaign)?.label || 'sezon'} s-au încheiat`,
+        `Produsele din campanie se comandă până pe ${formatShortDate(seasonalCampaign.orderUntil)}. Le poți găsi în vitrinele noastre, cât sunt pe stoc.`
+      );
+      return;
+    }
+    // Ziua aleasă se salvează și la livrare, ca bucătăria să știe pentru când pregătește.
+    const campaignPickupLabel = isCampaignOrder && campaignDate ? formatPickupDate(campaignDate) : null;
 
     setIsProcessingOrder(true);
 
@@ -183,7 +280,18 @@ export default function HomeScreen() {
         notes: deliveryNotes.trim()
       } : null,
       paymentMethod,
-      paymentStatus: paymentMethod === 'card_stripe' ? 'paid_stripe' : 'pending_on_delivery',
+      // Nu marcăm niciodată „plătit” fără o plată reală: confirmarea vine de la procesatorul de plăți.
+      paymentStatus: 'pending_on_delivery',
+      pickupAt: campaignPickupLabel || (fulfillmentType === 'pickup' ? pickupSlot : null),
+      scheduledPickupDate: campaignPickupLabel ? campaignDate : null,
+      campaignId: isCampaignOrder ? (seasonalCampaign.id || null) : null,
+      subtotal: cartTotal,
+      discountAmount,
+      promotionId: effectivePromotion.valid ? effectivePromotion.promotion.id : null,
+      promotionCode: effectivePromotion.valid ? (effectivePromotion.promotion.code || '') : '',
+      promotionTitle: effectivePromotion.valid ? effectivePromotion.promotion.title : '',
+      promotionKind: effectivePromotion.valid ? effectivePromotion.promotion.promotionKind : '',
+      promotionQuantity: effectivePromotion.valid ? (effectivePromotion.discountedQuantity || 0) : 0,
       isGiftSurprise,
       giftDetails: isGiftSurprise ? {
         recipientName: giftRecipientName.trim() || 'Persoană dragă',
@@ -194,33 +302,18 @@ export default function HomeScreen() {
     };
 
     try {
-      const success = await placeOrder(cartTotal, orderMetadata);
-      if (success) {
-        const paymentMsg = paymentMethod === 'card_stripe'
-          ? 'Plata prin Stripe a fost confirmată cu succes! 💳'
-          : 'Plata se va efectua la livrare / ridicare.';
-
-        let destMsg = fulfillmentType === 'pickup'
-          ? `Ridicare pregătită la: ${pickupLocation}`
-          : `Livrare la: ${deliveryAddress}, ${deliveryCity}`;
-
-        if (isGiftSurprise) {
-          destMsg += `\n\n🎁 Cadou surpriză pentru: ${giftRecipientName.trim() || 'Persoană dragă'}\n💌 Felicitare caligrafică inclusă gratuit!`;
-        }
-
-        Alert.alert(
-          'Comandă Plasată cu Succes! 🎉',
-          `${paymentMsg}\n\n${destMsg}\n\nTimp estimat de pregătire: ~30-45 minute. Îți mulțumim!`,
-          [
-            {
-              text: 'Super!',
-              onPress: () => {
-                clearCart();
-                closeCart();
-              }
-            }
-          ]
-        );
+      const result = await placeOrder(finalTotal, orderMetadata);
+      if (result) {
+        clearCart();
+        closeCart();
+        setOrderConfirmation({
+          ...result,
+          locationName: fulfillmentType === 'pickup' ? pickupLocation : deliveryCity,
+          pickupAt: campaignPickupLabel || (fulfillmentType === 'pickup' ? pickupSlot : null),
+          fulfillmentType,
+          total: finalTotal,
+          paymentMethod
+        });
       } else {
         Alert.alert('Eroare', 'Nu s-a putut plasa comanda. Te rugăm să încerci din nou.');
       }
@@ -243,6 +336,23 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
+      {quickMode && (
+        <View style={styles.quickOrderHero}>
+          <View style={styles.quickOrderIcon}>
+            <Ionicons name="flash" size={22} color="#fff" />
+          </View>
+          <View style={styles.quickOrderCopy}>
+            <Text style={styles.quickOrderEyebrow}>COMANDĂ RAPIDĂ</Text>
+            <Text style={styles.quickOrderTitle}>Alegi, plătești, ridici.</Text>
+            <Text style={styles.quickOrderText}>Produsele sunt pregătite înainte să ajungi. Fără stat la coadă.</Text>
+          </View>
+          <View style={styles.quickOrderTime}>
+            <Ionicons name="time-outline" size={15} color={colors.gold} />
+            <Text style={styles.quickOrderTimeText}>30–45 min</Text>
+          </View>
+        </View>
+      )}
+
       {/* Category List */}
       <View style={styles.categoryContainer}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
@@ -275,9 +385,19 @@ export default function HomeScreen() {
 
       {/* Product List */}
       <FlatList
+        key={quickMode ? 'quick-grid' : 'catalog-list'}
         data={filteredProducts}
+        ListHeaderComponent={(
+          <ChristmasBanner
+            inList
+            campaign={seasonalCampaign}
+            onPress={() => seasonalCampaign?.categoryId && setSelectedCategory(seasonalCampaign.categoryId)}
+          />
+        )}
+        numColumns={quickMode ? 2 : 1}
+        columnWrapperStyle={quickMode ? styles.quickColumn : undefined}
         keyExtractor={item => item.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, quickMode && styles.quickListContent]}
         ListEmptyComponent={(
           <View style={styles.emptyState}>
             {productsLoading ? (
@@ -292,9 +412,79 @@ export default function HomeScreen() {
         )}
         renderItem={({ item }) => {
           const isOnDemand = item.price <= 0 || item.availability === 'unavailable';
+          const cartItem = cart.find((entry) => entry.id === item.id);
+          const productDeal = !isOnDemand ? getProductDeal(item) : { valid: false };
+          const promotionalPrice = productDeal.valid ? Math.max(0, item.price - productDeal.discount) : item.price;
+          // Prețul vechi tăiat (reducere permanentă din catalog sau Happy Hour): cel mai mare dintre ele e „înainte”.
+          const compareBase = Math.max(item.oldPrice > item.price ? item.oldPrice : 0, productDeal.valid ? item.price : 0);
+          const savePercent = compareBase > promotionalPrice ? Math.round((1 - promotionalPrice / compareBase) * 100) : 0;
+          const onSale = !isOnDemand && savePercent > 0;
+          const dealLabel = productDeal.promotion?.promotionKind === 'last_hour' ? 'ULTIMA ORĂ' : 'HAPPY HOUR';
+
+          if (quickMode) {
+            return (
+              <View style={styles.quickProductCard}>
+                <View style={styles.quickImageWrap}>
+                  {item.imageUrl ? (
+                    <Image source={{ uri: item.imageUrl }} style={styles.quickProductImage} resizeMode="cover" />
+                  ) : (
+                    <View style={styles.quickImageFallback}>
+                      <Ionicons name="restaurant-outline" size={28} color={colors.gold} />
+                    </View>
+                  )}
+                  {cartItem && (
+                    <View style={styles.quickInCartBadge}>
+                      <Text style={styles.quickInCartText}>{cartItem.quantity} în coș</Text>
+                    </View>
+                  )}
+                  {productDeal.valid ? (
+                    <View style={[styles.liveDealBadge, productDeal.promotion.promotionKind === 'last_hour' && styles.lastHourBadge]}>
+                      <Text style={styles.liveDealBadgeText}>{dealLabel} · -{savePercent}%</Text>
+                    </View>
+                  ) : onSale ? (
+                    <View style={styles.saleBadge}>
+                      <Text style={styles.liveDealBadgeText}>-{savePercent}%</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <View style={styles.quickProductBody}>
+                  <Text style={styles.quickProductName} numberOfLines={2}>{item.name}</Text>
+                  {item.availability === 'out_of_stock' && <Text style={{ color: '#b91c1c', fontSize: 11, fontWeight: '800' }}>EPUIZAT TEMPORAR</Text>}
+                  <Text style={styles.quickProductMeta} numberOfLines={1}>{item.weight || item.unit || 'Pregătit proaspăt'}</Text>
+                  <View style={styles.quickProductFooter}>
+                    <View>
+                      {onSale && <Text style={styles.oldPrice}>{compareBase.toFixed(2)} RON</Text>}
+                      <Text style={[styles.quickProductPrice, onSale && styles.dealPrice]} numberOfLines={1}>
+                        {isOnDemand ? 'La cerere' : `${promotionalPrice.toFixed(2)} RON`}
+                      </Text>
+                    </View>
+                    {isOnDemand ? (
+                      <TouchableOpacity style={styles.quickAskButton} onPress={() => openAiInquiry(item)}>
+                        <Ionicons name="chatbubble-ellipses-outline" size={18} color="#fff" />
+                      </TouchableOpacity>
+                    ) : cartItem ? (
+                      <View style={styles.quickQuantity}>
+                        <TouchableOpacity onPress={() => updateQuantity(item.id, -1)} style={styles.quickQuantityBtn}>
+                          <Ionicons name="remove" size={15} color={colors.text} />
+                        </TouchableOpacity>
+                        <Text style={styles.quickQuantityText}>{cartItem.quantity}</Text>
+                        <TouchableOpacity onPress={() => updateQuantity(item.id, 1)} style={styles.quickQuantityBtn}>
+                          <Ionicons name="add" size={15} color={colors.text} />
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <TouchableOpacity style={styles.quickAddButton} onPress={() => handleAddToCart(item)}>
+                        <Ionicons name="add" size={20} color="#fff" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </View>
+            );
+          }
 
           return (
-            <View style={[styles.productCard, item.category === 'secret' && styles.secretProductCard]}>
+            <View style={[styles.productCard, item.category === 'secret' && styles.secretProductCard, productDeal.valid && styles.liveDealCard]}>
               {item.imageUrl ? (
                 <Image source={{ uri: item.imageUrl }} style={styles.productImage} resizeMode="cover" />
               ) : null}
@@ -307,6 +497,16 @@ export default function HomeScreen() {
                     </View>
                   )}
                 </View>
+                {showsGoldenTicket(item, seasonalCampaign) && <GoldenTicketBadge />}
+                {productDeal.valid && (
+                  <View style={styles.productDealRow}>
+                    <Text style={styles.productDealLabel}>{dealLabel}</Text>
+                    {productDeal.promotion.promotionKind === 'last_hour' && (
+                      <Text style={styles.productDealStock}>{Number(productDeal.promotion.remainingQuantity) || 0} buc. rămase</Text>
+                    )}
+                  </View>
+                )}
+                {item.availability === 'out_of_stock' && <Text style={{ color: '#b91c1c', fontSize: 12, fontWeight: '800', marginBottom: 2 }}>EPUIZAT TEMPORAR</Text>}
                 <Text style={styles.productDesc} numberOfLines={2}>{item.desc}</Text>
                 
                 {isOnDemand ? (
@@ -315,7 +515,13 @@ export default function HomeScreen() {
                     <Text style={styles.onDemandText}>Preț la cerere · Discută cu AI</Text>
                   </TouchableOpacity>
                 ) : (
-                  <Text style={styles.productPrice}>{item.price.toFixed(2)} RON</Text>
+                  <View style={styles.productPriceRow}>
+                    {onSale && <Text style={styles.productOldPrice}>{compareBase.toFixed(2)} RON</Text>}
+                    <Text style={[styles.productPrice, onSale && styles.dealPrice]}>{promotionalPrice.toFixed(2)} RON</Text>
+                    {onSale && !productDeal.valid && (
+                      <View style={styles.savePill}><Text style={styles.savePillText}>-{savePercent}%</Text></View>
+                    )}
+                  </View>
                 )}
               </View>
 
@@ -436,8 +642,13 @@ export default function HomeScreen() {
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.orderModeBtn, fulfillmentType === 'delivery' && styles.orderModeBtnActive]}
+                    style={[
+                      styles.orderModeBtn,
+                      fulfillmentType === 'delivery' && styles.orderModeBtnActive,
+                      !deliveryAvailability.isAvailable && styles.orderModeBtnDisabled
+                    ]}
                     onPress={() => setFulfillmentType('delivery')}
+                    disabled={!deliveryAvailability.isAvailable}
                   >
                     <Ionicons 
                       name="car-outline" 
@@ -451,6 +662,16 @@ export default function HomeScreen() {
                   </TouchableOpacity>
                 </View>
 
+                {!deliveryAvailability.isAvailable && (
+                  <View style={styles.deliveryClosedNotice}>
+                    <Ionicons name="time-outline" size={18} color="#9b3a55" />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.deliveryClosedTitle}>Livrarea este închisă pentru astăzi</Text>
+                      <Text style={styles.deliveryClosedText}>{deliveryAvailability.message}</Text>
+                    </View>
+                  </View>
+                )}
+
                 {/* Sub-config depending on mode */}
                 {fulfillmentType === 'pickup' ? (
                   <View style={{ marginTop: 10 }}>
@@ -463,14 +684,49 @@ export default function HomeScreen() {
                           onPress={() => setPickupLocation(loc)}
                         >
                           <Text style={[styles.pickerText, pickupLocation === loc && styles.pickerTextActive]}>
-                            {loc.split('-')[0]}
+                            {/* „Emanuela - Cartierul Unirii” → „Cartierul Unirii” (înainte toate apăreau „Emanuela”) */}
+                            {loc.includes(' - ') ? loc.split(' - ').slice(1).join(' - ') : loc}
                           </Text>
                         </TouchableOpacity>
                       ))}
                     </View>
+                    {cartHasCampaignProducts(cart, seasonalCampaign) ? (
+                      <CampaignPickupPicker
+                        campaign={seasonalCampaign}
+                        value={campaignPickupDate || getCampaignPickupOptions(seasonalCampaign)[0]?.key}
+                        onChange={setCampaignPickupDate}
+                        colors={colors}
+                      />
+                    ) : (<>
+                    <Text style={[styles.subConfigLabel, { marginTop: 8 }]}>Când dorești să ridici?</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickupSlotsRow}>
+                      {['Cât mai repede (30-45 min)', 'În 60 minute', 'În 90 minute'].map(slot => (
+                        <TouchableOpacity
+                          key={slot}
+                          style={[styles.slotChip, pickupSlot === slot && styles.slotChipActive]}
+                          onPress={() => setPickupSlot(slot)}
+                        >
+                          <Text style={[styles.slotChipText, pickupSlot === slot && styles.slotChipTextActive]}>{slot}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                    </>)}
+                    <View style={styles.skipQueueNotice}>
+                      <Ionicons name="flash" size={16} color="#8a5d00" />
+                      <Text style={styles.skipQueueText}>Comanda te așteaptă pregătită, cu cod de ridicare. Nu mai stai la coadă.</Text>
+                    </View>
                   </View>
                 ) : (
                   <View style={styles.deliveryFormContainer}>
+                    {cartHasCampaignProducts(cart, seasonalCampaign) && (
+                      <CampaignPickupPicker
+                        campaign={seasonalCampaign}
+                        delivery
+                        value={campaignPickupDate || getCampaignPickupOptions(seasonalCampaign)[0]?.key}
+                        onChange={setCampaignPickupDate}
+                        colors={colors}
+                      />
+                    )}
                     <Text style={styles.subConfigLabel}>Adresă de livrare:</Text>
                     <TextInput
                       style={styles.deliveryInput}
@@ -506,7 +762,7 @@ export default function HomeScreen() {
                     style={[styles.giftToggleRow, isGiftSurprise && styles.giftToggleRowActive]}
                     onPress={() => setIsGiftSurprise(!isGiftSurprise)}
                   >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 12 }}>
                       <Text style={{ fontSize: 20, marginRight: 8 }}>🎁</Text>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.giftToggleTitle, isGiftSurprise && { color: colors.gold }]}>
@@ -579,7 +835,8 @@ export default function HomeScreen() {
                   )}
                 </View>
 
-                {/* Clarified Timp de Pregătire */}
+                {/* Clarified Timp de Pregătire (nu și pentru comenzile de Crăciun, care au zi fixă) */}
+                {!cartHasCampaignProducts(cart, seasonalCampaign) && (
                 <View style={styles.prepTimeBox}>
                   <Ionicons name="timer-outline" size={20} color={colors.gold} />
                   <View style={{ flex: 1, marginLeft: 10 }}>
@@ -589,21 +846,43 @@ export default function HomeScreen() {
                     </Text>
                   </View>
                 </View>
+                )}
+
+                <View style={styles.promoBox}>
+                  <Text style={styles.configLabel}>Cod de reducere</Text>
+                  <View style={styles.promoRow}>
+                    <TextInput
+                      style={[styles.deliveryInput, { flex: 1 }]}
+                      value={promoCode}
+                      onChangeText={(value) => setPromoCode(value.toUpperCase())}
+                      placeholder="EMANUELA20"
+                      placeholderTextColor={colors.textMuted}
+                      autoCapitalize="characters"
+                    />
+                    <TouchableOpacity style={styles.applyPromoButton} onPress={applyPromoCode}>
+                      <Text style={styles.applyPromoText}>Aplică</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {!!promoMessage && <Text style={[styles.promoFeedback, { color: selectedPromotion ? '#15803d' : '#b42318' }]}>{promoMessage}</Text>}
+                  {automaticPromotion.valid && effectivePromotion.promotion.id === automaticPromotion.promotion.id && (
+                    <Text style={styles.happyHourText}>⚡ {automaticPromotion.promotion.title || 'Happy Hour'} aplicat automat: -{automaticPromotion.discount.toFixed(2)} RON</Text>
+                  )}
+                </View>
 
                 {/* Online Payment (Stripe) vs Cash */}
                 <Text style={[styles.configLabel, { marginTop: 16 }]}>Metodă de Plată:</Text>
                 <View style={styles.paymentMethodsRow}>
                   <TouchableOpacity
-                    style={[styles.paymentMethodCard, paymentMethod === 'card_stripe' && styles.paymentMethodCardActive]}
-                    onPress={() => setPaymentMethod('card_stripe')}
+                    style={[styles.paymentMethodCard, { opacity: 0.55 }]}
+                    onPress={() => Alert.alert('Plata online, în curând', 'Plata cu cardul online se activează în curând. Până atunci poți plăti cu cardul (POS) sau numerar la ridicare / livrare.')}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <Ionicons name="card" size={20} color={paymentMethod === 'card_stripe' ? colors.gold : colors.textMuted} />
                       <Text style={[styles.paymentMethodName, paymentMethod === 'card_stripe' && styles.paymentMethodNameActive]}>
-                        Card Online (Stripe)
+                        Card online
                       </Text>
                     </View>
-                    <Text style={styles.paymentMethodSub}>Apple Pay, Google Pay, Card bancar</Text>
+                    <Text style={styles.paymentMethodSub}>În curând</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -623,9 +902,15 @@ export default function HomeScreen() {
 
               {/* Total and Checkout Button */}
               <View style={styles.modalFooter}>
+                {discountAmount > 0 && (
+                  <View style={styles.totalRow}>
+                    <Text style={[styles.totalLabel, { color: '#15803d' }]}>{effectivePromotion.promotion.title || 'Reducere'}:</Text>
+                    <Text style={[styles.totalValue, { color: '#15803d', fontSize: 16 }]}>-{discountAmount.toFixed(2)} RON</Text>
+                  </View>
+                )}
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>Total Comandă:</Text>
-                  <Text style={styles.totalValue}>{cartTotal.toFixed(2)} RON</Text>
+                  <Text style={styles.totalValue}>{finalTotal.toFixed(2)} RON</Text>
                 </View>
 
                 <TouchableOpacity 
@@ -655,6 +940,62 @@ export default function HomeScreen() {
         </View>
       </Modal>
 
+      <Modal
+        visible={Boolean(orderConfirmation)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setOrderConfirmation(null)}
+      >
+        <View style={styles.confirmationBackdrop}>
+          <View style={styles.confirmationCard}>
+            <View style={styles.confirmationIcon}>
+              <Ionicons name="checkmark" size={28} color="#fff" />
+            </View>
+            <Text style={styles.confirmationEyebrow}>COMANDĂ ÎNREGISTRATĂ</Text>
+            <Text style={styles.confirmationTitle}>Arată codul la ridicare</Text>
+            <Text style={styles.confirmationDescription}>
+              Echipa verifică comanda scanând acest cod QR. Îl poți spune și cu voce tare, cifră cu cifră.
+            </Text>
+
+            {orderConfirmation?.qrPayload && (
+              <View style={styles.qrCard}>
+                <QRCode
+                  value={orderConfirmation.qrPayload}
+                  size={174}
+                  color="#28191D"
+                  backgroundColor="#FFFFFF"
+                />
+              </View>
+            )}
+
+            <Text style={styles.pickupCodeLabel}>COD RIDICARE</Text>
+            <Text style={styles.pickupCode}>{orderConfirmation?.pickupCode}</Text>
+            <Text style={styles.confirmationOrderId}>Comanda #{orderConfirmation?.id?.slice(0, 8)}</Text>
+
+            <View style={styles.confirmationMeta}>
+              <View style={styles.confirmationMetaFull}>
+                <Text style={styles.confirmationMetaLabel}>{orderConfirmation?.fulfillmentType === 'delivery' ? 'Livrare' : 'Locație'}</Text>
+                <Text style={styles.confirmationMetaValue}>{orderConfirmation?.locationName}</Text>
+              </View>
+              {orderConfirmation?.pickupAt ? (
+                <View>
+                  <Text style={styles.confirmationMetaLabel}>{orderConfirmation?.fulfillmentType === 'delivery' ? 'Livrare' : 'Ridicare'}</Text>
+                  <Text style={styles.confirmationMetaValue}>{orderConfirmation.pickupAt}</Text>
+                </View>
+              ) : null}
+              <View>
+                <Text style={styles.confirmationMetaLabel}>Total</Text>
+                <Text style={styles.confirmationMetaValue}>{Number(orderConfirmation?.total || 0).toFixed(2)} RON</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity style={styles.confirmationButton} onPress={() => setOrderConfirmation(null)}>
+              <Text style={styles.confirmationButtonText}>Am salvat codul</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* AI Assistant Modal for On-Demand Pricing */}
       <AiInquiryModal
         visible={aiModalVisible}
@@ -669,6 +1010,172 @@ const getStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg
+  },
+  quickOrderHero: {
+    margin: 14,
+    marginBottom: 4,
+    borderRadius: 22,
+    padding: 16,
+    backgroundColor: '#28191D',
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#28191D',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 5,
+  },
+  quickOrderIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  quickOrderCopy: {
+    flex: 1,
+  },
+  quickOrderEyebrow: {
+    color: '#F2BF78',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1.4,
+  },
+  quickOrderTitle: {
+    color: '#fff',
+    fontSize: 17,
+    fontWeight: '900',
+    marginTop: 2,
+  },
+  quickOrderText: {
+    color: '#D9C8CE',
+    fontSize: 10,
+    lineHeight: 14,
+    marginTop: 3,
+  },
+  quickOrderTime: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
+  },
+  quickOrderTimeText: {
+    color: '#fff',
+    fontSize: 9,
+    fontWeight: '800',
+    marginTop: 3,
+  },
+  confirmationBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(32, 17, 22, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20
+  },
+  confirmationCard: {
+    width: '100%',
+    maxWidth: 390,
+    borderRadius: 28,
+    backgroundColor: '#FFF8F2',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 26,
+    paddingBottom: 20
+  },
+  confirmationIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#15803d',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14
+  },
+  confirmationEyebrow: {
+    color: '#E92D79',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.8
+  },
+  confirmationTitle: {
+    color: '#28191D',
+    fontSize: 24,
+    fontWeight: '800',
+    marginTop: 5
+  },
+  confirmationDescription: {
+    color: '#7c6060',
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 8,
+    marginBottom: 16
+  },
+  qrCard: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#F1D9E2'
+  },
+  pickupCodeLabel: {
+    color: '#8a6d76',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    marginTop: 14
+  },
+  pickupCode: {
+    color: '#28191D',
+    fontSize: 31,
+    fontWeight: '900',
+    letterSpacing: 7,
+    marginTop: 2
+  },
+  confirmationOrderId: {
+    color: '#8a6d76',
+    fontSize: 11,
+    marginTop: 2
+  },
+  confirmationMetaFull: {
+    width: '100%'
+  },
+  confirmationMeta: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 13,
+    marginTop: 16
+  },
+  confirmationMetaLabel: {
+    color: '#9a8189',
+    fontSize: 9,
+    fontWeight: '700',
+    textTransform: 'uppercase'
+  },
+  confirmationMetaValue: {
+    color: '#28191D',
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 3
+  },
+  confirmationButton: {
+    width: '100%',
+    backgroundColor: '#E92D79',
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 16
+  },
+  confirmationButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '800'
   },
   categoryContainer: {
     paddingVertical: 12,
@@ -713,6 +1220,164 @@ const getStyles = (colors) => StyleSheet.create({
     padding: 16,
     paddingBottom: 110
   },
+  quickListContent: {
+    paddingTop: 12,
+  },
+  quickColumn: {
+    gap: 10,
+  },
+  quickProductCard: {
+    flex: 1,
+    minWidth: 0,
+    marginBottom: 10,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: colors.cardBg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  quickImageWrap: {
+    height: 118,
+    position: 'relative',
+    backgroundColor: colors.inputBg,
+  },
+  quickProductImage: {
+    width: '100%',
+    height: '100%',
+  },
+  quickImageFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickInCartBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: '#28191D',
+  },
+  quickInCartText: {
+    color: '#fff',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  liveDealBadge: {
+    position: 'absolute',
+    left: 8,
+    top: 8,
+    backgroundColor: '#ff7a00',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 9,
+    shadowColor: '#ff7a00',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  lastHourBadge: {
+    backgroundColor: '#e92d79',
+  },
+  liveDealBadgeText: {
+    color: '#fff',
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  saleBadge: {
+    position: 'absolute',
+    left: 8,
+    top: 8,
+    backgroundColor: '#E92D79',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 9,
+  },
+  savePill: {
+    backgroundColor: '#E92D79',
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    alignSelf: 'center',
+  },
+  savePillText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  oldPrice: {
+    color: colors.textMuted,
+    fontSize: 11,
+    textDecorationLine: 'line-through',
+    marginBottom: 1,
+  },
+  dealPrice: {
+    color: '#e92d79',
+  },
+  quickProductBody: {
+    padding: 11,
+  },
+  quickProductName: {
+    color: colors.text,
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: '800',
+    minHeight: 34,
+  },
+  quickProductMeta: {
+    color: colors.textMuted,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  quickProductFooter: {
+    minHeight: 38,
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  quickProductPrice: {
+    flex: 1,
+    color: colors.gold,
+    fontSize: 12,
+    fontWeight: '900',
+    marginRight: 5,
+  },
+  quickAddButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickAskButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: '#28191D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickQuantity: {
+    height: 34,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.inputBg,
+  },
+  quickQuantityBtn: {
+    width: 28,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickQuantityText: {
+    color: colors.text,
+    fontSize: 11,
+    fontWeight: '900',
+  },
   emptyState: {
     paddingTop: 60,
     alignItems: 'center',
@@ -734,6 +1399,13 @@ const getStyles = (colors) => StyleSheet.create({
     borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'space-between'
+  },
+  liveDealCard: {
+    borderColor: '#f3a6c5',
+    backgroundColor: '#fff8fb',
+    shadowColor: '#e92d79',
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
   },
   productImage: {
     width: 90,
@@ -777,6 +1449,38 @@ const getStyles = (colors) => StyleSheet.create({
     fontSize: 12,
     marginBottom: 6,
     lineHeight: 16
+  },
+  productDealRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginBottom: 5,
+  },
+  productDealLabel: {
+    color: '#fff',
+    backgroundColor: '#e92d79',
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  productDealStock: {
+    color: '#9b3a55',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  productPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  productOldPrice: {
+    color: colors.textMuted,
+    fontSize: 12,
+    textDecorationLine: 'line-through',
   },
   productPrice: {
     color: colors.gold,
@@ -1026,6 +1730,9 @@ const getStyles = (colors) => StyleSheet.create({
     backgroundColor: colors.gold,
     borderColor: colors.gold
   },
+  orderModeBtnDisabled: {
+    opacity: 0.42
+  },
   orderModeText: {
     fontSize: 12,
     fontWeight: '600',
@@ -1034,6 +1741,28 @@ const getStyles = (colors) => StyleSheet.create({
   orderModeTextActive: {
     color: '#12100e',
     fontWeight: 'bold'
+  },
+  deliveryClosedNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    padding: 11,
+    marginBottom: 10,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: '#efccd9',
+    backgroundColor: '#fff5f8'
+  },
+  deliveryClosedTitle: {
+    color: '#542e3b',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 2
+  },
+  deliveryClosedText: {
+    color: '#795964',
+    fontSize: 11,
+    lineHeight: 16
   },
   rowPicker: {
     flexDirection: 'row',
@@ -1060,6 +1789,46 @@ const getStyles = (colors) => StyleSheet.create({
   },
   pickerTextActive: {
     color: colors.gold
+  },
+  pickupSlotsRow: {
+    gap: 8,
+    paddingBottom: 4
+  },
+  slotChip: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.inputBg,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16
+  },
+  slotChipActive: {
+    borderColor: colors.gold,
+    backgroundColor: colors.goldMuted
+  },
+  slotChipText: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600'
+  },
+  slotChipTextActive: {
+    color: colors.gold
+  },
+  skipQueueNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#fff3c4',
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 9
+  },
+  skipQueueText: {
+    flex: 1,
+    color: '#6b4c00',
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '600'
   },
   deliveryFormContainer: {
     marginTop: 6
@@ -1117,6 +1886,43 @@ const getStyles = (colors) => StyleSheet.create({
   paymentMethodsRow: {
     gap: 8,
     marginTop: 4
+  },
+  promoBox: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.cardBg,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 12
+  },
+  promoRow: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  applyPromoButton: {
+    justifyContent: 'center',
+    backgroundColor: colors.gold,
+    borderRadius: 10,
+    paddingHorizontal: 15
+  },
+  applyPromoText: {
+    color: '#fff',
+    fontWeight: '800',
+    fontSize: 12
+  },
+  promoFeedback: {
+    marginTop: 7,
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  happyHourText: {
+    marginTop: 8,
+    borderRadius: 8,
+    backgroundColor: '#fff3c4',
+    color: '#6b4c00',
+    padding: 8,
+    fontSize: 11,
+    fontWeight: '800'
   },
   paymentMethodCard: {
     backgroundColor: colors.inputBg,

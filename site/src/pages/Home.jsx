@@ -35,7 +35,7 @@ const DEFAULT_COLLECTIONS = [
     number: '02',
     title: 'Candy bar',
     text: 'Un colț dulce construit în jurul oamenilor, temei și atmosferei evenimentului.',
-    image: '/images/candy-bar-01.png',
+    image: '/images/candy-bar-category.jpg',
     to: '/candy-bar',
   },
   {
@@ -71,8 +71,45 @@ const DEFAULT_JOURNAL = [
   },
 ];
 
+const HOME_COPY = {
+  ro: {
+    hero: { eyebrow: 'Laborator de prăjituri · Târgu Mureș', title: 'Momentele mari încep cu o linguriță.', lead: 'Deserturi artizanale, torturi și candy bar-uri create pentru zilele pe care vrei să le ții minte.', menu: 'Descoperă bunătățile', event: 'Planifică un eveniment' },
+    collections: [
+      { title: 'Torturi cu poveste', text: 'Aniversări, nunți și zile care merită un tort creat doar pentru ele.' },
+      { title: 'Candy bar', text: 'Un colț dulce construit în jurul oamenilor, temei și atmosferei evenimentului.' },
+      { title: 'Mici bunătăți', text: 'Monoporții, macarons și prăjituri artizanale pentru momentele de zi cu zi.' },
+    ],
+    story: { title: 'Nu facem doar deserturi. Facem parte din poveste.', text: 'Botezul, nunta, aniversarea sau desertul de duminică sunt amintiri. Noi venim cu texturile, culorile și gustul care le rămân alături.', quote: 'Lingurițe de bunătate, pregătite cu mult drag.' },
+    event: { title: 'Un Candy Bar care atrage toate privirile. Și poftele.', text: 'Alege numărul de invitați, gramajul și stilul evenimentului. Calculatorul îți oferă o estimare, iar echipa Emanuela construiește oferta finală.' },
+  },
+  en: {
+    hero: { eyebrow: 'Pastry laboratory · Târgu Mureș', title: 'Big moments begin with a spoonful.', lead: 'Artisanal desserts, cakes and candy bars created for the days you want to remember.', menu: 'Discover the sweets', event: 'Plan an event' },
+    collections: [
+      { title: 'Cakes with a story', text: 'Birthdays, weddings and days that deserve a cake created just for them.' },
+      { title: 'Candy bar', text: 'A sweet corner built around people, the theme and the atmosphere of the event.' },
+      { title: 'Little delights', text: 'Individual desserts, macarons and artisanal pastries for everyday moments.' },
+    ],
+    story: { title: 'We do not only make desserts. We become part of the story.', text: 'A baptism, wedding, birthday or Sunday dessert becomes a memory. We bring the textures, colours and taste that stay with it.', quote: 'Spoonfuls of goodness, prepared with love.' },
+    event: { title: 'A Candy Bar that attracts every eye. And every craving.', text: 'Choose the guest count, portions and event style. The calculator gives you an estimate, and the Emanuela team builds the final offer.' },
+  },
+  hu: {
+    hero: { eyebrow: 'Cukrászműhely · Marosvásárhely', title: 'A nagy pillanatok egy kanál édességgel kezdődnek.', lead: 'Kézműves desszertek, torták és candy barok azokhoz a napokhoz, amelyekre emlékezni szeretnél.', menu: 'Fedezd fel az édességeket', event: 'Tervezz eseményt' },
+    collections: [
+      { title: 'Torták történettel', text: 'Születésnapok, esküvők és napok, amelyek egy csak nekik készült tortát érdemelnek.' },
+      { title: 'Candy bar', text: 'Édes sarok, amely az emberek, a téma és az esemény hangulata köré épül.' },
+      { title: 'Apró finomságok', text: 'Monodesszertek, macaronok és kézműves sütemények a mindennapi pillanatokhoz.' },
+    ],
+    story: { title: 'Nem csak desszerteket készítünk. A történet részévé válunk.', text: 'A keresztelő, az esküvő, a születésnap vagy a vasárnapi desszert emlék. Mi adjuk hozzá az ízeket, színeket és textúrákat.', quote: 'Kanálnyi jóság, szeretettel készítve.' },
+    event: { title: 'Candy Bar, amely minden tekintetet és vágyat magához vonz.', text: 'Válaszd ki a vendégek számát, az adagokat és az esemény stílusát. A kalkulátor becslést ad, az Emanuela csapat pedig elkészíti a végleges ajánlatot.' },
+  },
+};
+
+// candy-bar-01/02.png sunt liste de prețuri (grafice cu text), nu fotografii: pe cardurile din prima
+// pagină apare o poză adevărată, chiar dacă în „Conținut site” e încă setată lista de prețuri.
+const photoOnly = (src) => (/candy-bar-0[12]\.png$/.test(src || '') ? null : src);
+
 export default function Home() {
-  const { locations } = useApp();
+  const { locations, language } = useApp();
   const [products, setProducts] = useState([]);
   const [reviews, setReviews] = useState(FALLBACK_REVIEWS);
   const [content, setContent] = useState({});
@@ -93,65 +130,39 @@ export default function Home() {
     return () => { active = false; };
   }, []);
 
+  const copy = HOME_COPY[language] || HOME_COPY.ro;
   const collections = DEFAULT_COLLECTIONS.map((item, index) => {
     const key = index + 1;
     return {
       ...item,
-      title: content[`collection${key}Title`] || item.title,
-      text: content[`collection${key}Text`] || item.text,
-      image: content[`collection${key}Image`] || item.image,
+      title: copy.collections[index].title,
+      text: copy.collections[index].text,
+      image: photoOnly(content[`collection${key}Image`]) || item.image,
     };
   });
-  const heroTitle = content.heroTitle || 'Momentele mari încep cu o linguriță.';
+  const heroTitle = copy.hero.title;
   const heroWords = heroTitle.split(' ');
   const heroAccent = heroWords.pop();
 
   return (
     <div className="em-home">
       <section className="em-hero">
+        <div className="em-hero-visual" aria-hidden="true">
+          <div className="em-hero-image-main">
+            <img src={content.heroImage || '/images/hero-events-wide.jpeg'} alt="" />
+          </div>
+        </div>
         <div className="em-hero-copy">
-          <p className="em-eyebrow">{content.eyebrow || 'Laborator de prăjituri · Târgu Mureș'}</p>
+          <p className="em-eyebrow">{copy.hero.eyebrow}</p>
           <h1>{heroWords.join(' ')} <em>{heroAccent}</em></h1>
           <p className="em-hero-lead">
-            {content.heroLead || 'Deserturi artizanale, torturi și candy bar-uri create pentru zilele pe care vrei să le ții minte.'}
+            {copy.hero.lead}
           </p>
           <div className="em-hero-actions">
-            <Link className="em-button em-button-primary" to="/meniu">Descoperă bunătățile</Link>
-            <Link className="em-text-link" to="/candy-bar">Planifică un eveniment <span>↗</span></Link>
-          </div>
-          <div className="em-hero-proof">
-            <span><strong>{content.yearsValue || '19+'}</strong> {content.yearsLabel || 'ani de tradiție & pasiune'}</span>
-            <span><strong>{content.locationsValue || '4'}</strong> {content.locationsLabel || 'locații & laboratoare'}</span>
-            <span><strong>{content.careValue || '100%'}</strong> {content.careLabel || 'pregătit artizanal cu drag'}</span>
+            <Link className="em-button em-button-primary" to="/meniu">{copy.hero.menu}</Link>
+            <Link className="em-text-link" to="/candy-bar">{copy.hero.event} <span>↗</span></Link>
           </div>
         </div>
-
-        <div className="em-hero-visual" aria-label="Selecție Laborator Emanuela">
-          <div className="em-hero-image-main">
-            <img src={content.heroImage || '/images/hero-events-wide.jpeg'} alt="Candy bar Laborator Emanuela" />
-          </div>
-          <div className="em-hero-image-detail">
-            <img src={content.heroDetailImage || '/images/mousse-baby-pink.jpeg'} alt="Mousse Baby Pink" />
-          </div>
-          <span className="em-hero-note">pregătit în laborator<br />pentru tine</span>
-        </div>
-
-        <button
-          type="button"
-          className="em-hero-scroll-btn"
-          onClick={() => {
-            const next = document.getElementById('colectii') || document.querySelector('.em-ribbon') || document.querySelector('.em-collections');
-            if (next) next.scrollIntoView({ behavior: 'smooth' });
-          }}
-          aria-label="Derulează la secțiunea următoare"
-        >
-          <span className="em-hero-scroll-text">Descoperă</span>
-          <span className="em-hero-scroll-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 4v14m0 0-5-5m5 5 5-5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-            </svg>
-          </span>
-        </button>
       </section>
 
       <div className="em-ribbon" aria-hidden="true">
@@ -216,12 +227,12 @@ export default function Home() {
           <div className="em-app-benefits">
             <div><span>01</span><p><strong>Meniu complet</strong>Produse, imagini și prețuri actualizate.</p></div>
             <div><span>02</span><p><strong>Club de fidelitate</strong>Puncte, vouchere și surprize doar pentru tine.</p></div>
-            <div><span>03</span><p><strong>Rezervări rapide</strong>Alegi locația, masa și ora direct din aplicație.</p></div>
+            <div><span>03</span><p><strong>Comandă & ridică</strong>Plătești în aplicație și ridici fără să mai stai la coadă.</p></div>
             <div><span>04</span><p><strong>Oferte exclusive</strong>Primești primul noutățile din laborator.</p></div>
           </div>
 
           <div className="em-app-downloads">
-            <div className="em-download-pill em-pill-upcoming" title="Aplicația iOS va fi disponibilă în curând pe App Store">
+            <a className="em-download-pill em-pill-apple" href="https://apps.apple.com/ro/app/laborator-emanuela" target="_blank" rel="noopener noreferrer" aria-label="Descarcă aplicația Laborator Emanuela din App Store">
               <div className="em-pill-icon">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.33.07 2.26.73 3.04.78 1.17-.24 2.29-.93 3.54-.84 1.5.12 2.63.71 3.38 1.8-3.09 1.85-2.36 5.92.48 7.06-.57 1.5-1.31 2.99-2.44 4.17ZM12.03 7.25C11.88 5.02 13.69 3.18 15.77 3c.29 2.58-2.34 4.5-3.74 4.25Z"/></svg>
               </div>
@@ -229,9 +240,9 @@ export default function Home() {
                 <small>În curând pe</small>
                 <strong>App Store</strong>
               </div>
-            </div>
+            </a>
 
-            <div className="em-download-pill em-pill-upcoming" title="Aplicația Android va fi disponibilă în curând pe Google Play">
+            <a className="em-download-pill em-pill-google" href="https://play.google.com/store/apps/details?id=ro.laboratoremanuela.app" target="_blank" rel="noopener noreferrer" aria-label="Descarcă aplicația Laborator Emanuela din Google Play">
               <div className="em-pill-icon em-icon-play">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.18 23.75c.33.18.72.23 1.14.07l12.39-7.15-2.75-2.75L3.18 23.75Zm-1-21.86C2.07 2.2 2 2.57 2 3v18c0 .43.07.8.18 1.11l10.8-10.11L2.18 1.89Zm18.89 8.25-2.91-1.68-3.21 3.54 3.21 3.54 2.93-1.69c1.21-.7 1.21-1.82-.02-2.71ZM4.32.18C3.9.02 3.51.07 3.18.25l10.78 9.83 2.75-2.75L4.32.18Z"/></svg>
               </div>
@@ -239,23 +250,33 @@ export default function Home() {
                 <small>În curând pe</small>
                 <strong>Google Play</strong>
               </div>
-            </div>
+            </a>
+
+            <a className="em-download-pill em-pill-apk" href="/downloads/laborator-emanuela.apk" download="laborator-emanuela.apk" aria-label="Descarcă APK-ul Laborator Emanuela pentru Android">
+              <div className="em-pill-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M7.5 3.5 5.9 1.9l.7-.7 1.9 1.9A8.7 8.7 0 0 1 12 2.4c1.3 0 2.5.3 3.5.8l1.9-1.9.7.7-1.6 1.6A8.5 8.5 0 0 1 20 10H4a8.5 8.5 0 0 1 3.5-6.5ZM8.8 7.2a.8.8 0 1 0 0-1.6.8.8 0 0 0 0 1.6Zm6.4 0a.8.8 0 1 0 0-1.6.8.8 0 0 0 0 1.6ZM5 11h14v7.5a2 2 0 0 1-2 2h-1v2h-1.5v-2h-5v2H8v-2H7a2 2 0 0 1-2-2V11Z"/></svg>
+              </div>
+              <div className="em-pill-content">
+                <small>Descarcă direct</small>
+                <strong>APK Android</strong>
+              </div>
+            </a>
           </div>
         </div>
 
         <div className="em-app-phones" aria-label="Capturi din aplicația Laborator Emanuela">
           <div className="em-phone em-phone-menu">
-            <span className="em-phone-label">Meniu</span>
             <div className="em-phone-frame"><i></i><img src="/images/app/app-menu.jpg" alt="Meniul aplicației Laborator Emanuela" /></div>
           </div>
           <div className="em-phone em-phone-loyalty">
-            <span className="em-phone-label">Fidelitate</span>
             <div className="em-phone-frame"><i></i><img src="/images/app/app-loyalty.jpg" alt="Clubul de fidelitate Laborator Emanuela" /></div>
           </div>
           <div className="em-phone em-phone-reservations">
-            <span className="em-phone-label">Rezervări</span>
-            <div className="em-phone-frame"><i></i><img src="/images/app/app-reservations.jpg" alt="Rezervări în aplicația Laborator Emanuela" /></div>
+            <div className="em-phone-frame"><i></i><img src="/images/app/app-reservations.jpg" alt="Comandă pentru ridicare în aplicația Laborator Emanuela" /></div>
           </div>
+          <span className="em-phone-label em-phone-label-menu">Meniu</span>
+          <span className="em-phone-label em-phone-label-loyalty">Fidelitate</span>
+          <span className="em-phone-label em-phone-label-reservations">Ridicare</span>
         </div>
       </section>
 
@@ -266,9 +287,9 @@ export default function Home() {
         </div>
         <div className="em-story-copy">
           <p className="em-eyebrow">Din laborator</p>
-          <h2>{content.storyTitle || 'Nu facem doar deserturi. Facem parte din poveste.'}</h2>
-          <p>{content.storyText || 'Botezul, nunta, aniversarea sau desertul de duminică sunt amintiri. Noi venim cu texturile, culorile și gustul care le rămân alături.'}</p>
-          <blockquote>„{content.storyQuote || 'Lingurițe de bunătate, pregătite cu mult drag.'}”</blockquote>
+          <h2>{copy.story.title}</h2>
+          <p>{copy.story.text}</p>
+          <blockquote>„{copy.story.quote}”</blockquote>
           <Link className="em-button em-button-light" to="/despre-noi">Povestea Emanuela</Link>
         </div>
       </section>
@@ -276,8 +297,8 @@ export default function Home() {
       <section className="em-section em-event-feature">
         <div className="em-event-copy">
           <p className="em-eyebrow">Evenimente cu bun gust</p>
-          <h2>{content.eventTitle || 'Un Candy Bar care atrage toate privirile. Și poftele.'}</h2>
-          <p>{content.eventText || 'Alege numărul de invitați, gramajul și stilul evenimentului. Calculatorul îți oferă o estimare, iar echipa Emanuela construiește oferta finală.'}</p>
+          <h2>{copy.event.title}</h2>
+          <p>{copy.event.text}</p>
           <ul>
             <li>pachete Basic, Premium și Deluxe</li>
             <li>recomandare de gramaj pentru fiecare invitat</li>
@@ -286,7 +307,7 @@ export default function Home() {
           <Link className="em-button em-button-primary" to="/candy-bar">Deschide calculatorul</Link>
         </div>
         <div className="em-event-collage">
-          <img className="em-event-large" src={content.eventImage || '/images/candy-bar-01.png'} alt="Candy bar Emanuela" />
+          <img className="em-event-large" src={photoOnly(content.eventImage) || '/images/candy-bar-category.jpg'} alt="Candy bar Emanuela" />
           <img className="em-event-small" src={content.eventDetailImage || '/images/wedding-cake-flowers.jpg'} alt="Tort de nuntă Emanuela" />
           <div className="em-event-badge"><strong>150 g</strong><span>recomandarea noastră / invitat</span></div>
         </div>

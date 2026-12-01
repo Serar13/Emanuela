@@ -6,11 +6,9 @@ import { Loading } from "./components/ui";
 
 import Dashboard from "./modules/Dashboard";
 import Orders from "./modules/Orders";
-import Reservations from "./modules/Reservations";
 import Products from "./modules/Products";
 import Categories from "./modules/Categories";
 import Promotions from "./modules/Promotions";
-import Tables from "./modules/Tables";
 import Locations from "./modules/Locations";
 import OfferRequests from "./modules/OfferRequests";
 import Reviews from "./modules/Reviews";
@@ -20,19 +18,22 @@ import Blog from "./modules/Blog";
 import CandyBarSettings from "./modules/CandyBarSettings";
 import PushNotifications from "./modules/PushNotifications";
 import Statistics from "./modules/Statistics";
+import OrderSettings from "./modules/OrderSettings";
+import Campaigns from "./modules/Campaigns";
 
 import "./App.css";
+import "./responsive.css";
 
 const MODULES = {
   dashboard: Dashboard,
   statistics: Statistics,
   notifications: PushNotifications,
+  orderSettings: OrderSettings,
+  campaigns: Campaigns,
   orders: Orders,
-  reservations: Reservations,
   products: Products,
   categories: Categories,
   promotions: Promotions,
-  tables: Tables,
   locations: Locations,
   offerRequests: OfferRequests,
   reviews: Reviews,

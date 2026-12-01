@@ -108,7 +108,7 @@ const LOCAL_TRANSLATIONS = {
 };
 
 export default function AboutScreen() {
-  const { colors, language } = useApp();
+  const { colors, language, locations } = useApp();
   const styles = getStyles(colors);
 
   const loc = LOCAL_TRANSLATIONS[language] || LOCAL_TRANSLATIONS['ro'];
@@ -165,7 +165,7 @@ export default function AboutScreen() {
           <Text style={styles.statLabel}>{loc.statCakes}</Text>
         </View>
         <View style={styles.statCard}>
-          <Text style={styles.statValue}>4</Text>
+          <Text style={styles.statValue}>{(locations && locations.length) || 4}</Text>
           <Text style={styles.statLabel}>{loc.statLocations}</Text>
         </View>
         <View style={styles.statCard}>

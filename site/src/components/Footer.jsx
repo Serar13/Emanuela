@@ -51,7 +51,7 @@ export default function Footer() {
               <li><Link to="/despre-noi">{t('navAbout')}</Link></li>
               <li><Link to="/candy-bar">{t('navCandyBar')}</Link></li>
               <li><Link to="/jurnal">Jurnal</Link></li>
-              <li><Link to="/rezervari">{t('navReservations')}</Link></li>
+              <li><Link to="/meniu">{t('navReservations')}</Link></li>
               <li><Link to="/contact">{t('navContact')}</Link></li>
               {currentUser ? (
                 <>

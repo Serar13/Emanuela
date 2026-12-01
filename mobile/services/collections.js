@@ -14,7 +14,8 @@ export const COLLECTIONS = {
   ARTICLES: 'articles',
   CANDY_BAR_ITEMS: 'candyBarItems',
   NOTIFICATIONS: 'notifications',
-  PUSH_TOKENS: 'pushTokens'
+  PUSH_TOKENS: 'pushTokens',
+  GOLDEN_TICKET_CLAIMS: 'goldenTicketClaims'
 };
 
 export default COLLECTIONS;

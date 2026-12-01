@@ -3,7 +3,11 @@
 // source/userId. They return the created document id.
 import {
   collection,
+  doc,
   addDoc,
+  setDoc,
+  updateDoc,
+  increment,
   getDocs,
   query,
   where,
@@ -15,7 +19,14 @@ import { COLLECTIONS } from './collections';
 
 // ---- Orders ----------------------------------------------------------------
 export async function createOrder(data) {
-  const docRef = await addDoc(collection(db, COLLECTIONS.ORDERS), {
+  const docRef = doc(collection(db, COLLECTIONS.ORDERS));
+  const randomBytes = new Uint32Array(1);
+  window.crypto.getRandomValues(randomBytes);
+  const pickupCode = data.pickupCode || String(randomBytes[0] % 1000000).padStart(6, '0');
+  const verificationToken = data.verificationToken || window.crypto.randomUUID();
+  const qrPayload = `emanuela://pickup/${encodeURIComponent(docRef.id)}?token=${encodeURIComponent(verificationToken)}`;
+
+  await setDoc(docRef, {
     userId: data.userId || null,
     customerName: data.customerName || '',
     customerPhone: data.customerPhone || '',
@@ -23,6 +34,15 @@ export async function createOrder(data) {
     locationId: data.locationId || null,
     locationName: data.locationName || '',
     items: data.items || [],
+    subtotal: typeof data.subtotal === 'number' ? data.subtotal : (typeof data.total === 'number' ? data.total : 0),
+    discountAmount: typeof data.discountAmount === 'number' ? data.discountAmount : 0,
+    promotionId: data.promotionId || null,
+    promotionCode: data.promotionCode || '',
+    promotionTitle: data.promotionTitle || '',
+    promotionKind: data.promotionKind || '',
+    pickupCode,
+    verificationToken,
+    qrPayload,
     total: typeof data.total === 'number' ? data.total : 0,
     deliveryType: data.deliveryType || 'delivery',
     fulfillmentType: data.deliveryType || 'delivery',
@@ -31,11 +51,21 @@ export async function createOrder(data) {
     status: 'pending',
     ...(data.address !== undefined ? { address: data.address } : {}),
     ...(data.pickupLocation !== undefined ? { pickupLocation: data.pickupLocation } : {}),
+    ...(data.pickupAt !== undefined ? { pickupAt: data.pickupAt } : {}),
     ...(data.notes !== undefined ? { notes: data.notes } : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  return docRef.id;
+  if (data.promotionId) {
+    try {
+      await updateDoc(doc(db, COLLECTIONS.PROMOTIONS, data.promotionId), {
+        usedCount: increment(1),
+      });
+    } catch (error) {
+      console.warn('Promotion usage could not be recorded:', error);
+    }
+  }
+  return { id: docRef.id, pickupCode, qrPayload };
 }
 
 export async function getUserOrders(userId) {

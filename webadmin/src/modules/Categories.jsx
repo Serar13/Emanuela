@@ -335,8 +335,7 @@ export default function Categories() {
       </div>
 
       {/* Edit / Create Modal with Rich Emoji Picker Map */}
-      <Modal
-        open={modalOpen}
+      {modalOpen && <Modal
         onClose={() => setModalOpen(false)}
         wide={true}
         title={editingItem ? `Editează categoria: ${cleanTitle(editingItem.name)}` : "Adaugă o nouă categorie"}
@@ -458,7 +457,7 @@ export default function Categories() {
             </label>
           </div>
         </form>
-      </Modal>
+      </Modal>}
     </div>
   );
 }

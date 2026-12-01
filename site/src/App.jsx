@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import PageTransition from './components/PageTransition';
 import { AppProvider } from './context/AppContext';
 import Header from './components/Header';
@@ -8,9 +8,11 @@ import AuthModal from './components/AuthModal';
 import AiChatWidget from './components/AiChatWidget';
 import Footer from './components/Footer';
 import SplashScreen from './components/SplashScreen';
+import SeasonalTheme from './components/SeasonalTheme';
 import { prefetchCatalog, preloadImages } from './services/prefetch';
 // Home is the landing page — keep it in the initial bundle.
 import Home from './pages/Home';
+import PasswordResetPage from './pages/PasswordResetPage';
 import './App.css';
 import './components/Skeleton.css';
 
@@ -21,7 +23,6 @@ const AboutPage = lazy(() => import('./pages/AboutPage'));
 const CandyBarPage = lazy(() => import('./pages/CandyBarPage'));
 const ReviewsPage = lazy(() => import('./pages/ReviewsPage'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
-const ReservationsPage = lazy(() => import('./pages/ReservationsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const OrdersPage = lazy(() => import('./pages/OrdersPage'));
 const JournalPage = lazy(() => import('./pages/JournalPage'));
@@ -30,7 +31,6 @@ const ArticlePage = lazy(() => import('./pages/ArticlePage'));
 // Lazy route chunks, prefetched on idle (after Home is interactive).
 const ROUTE_IMPORTERS = [
   () => import('./pages/MenuPage'),
-  () => import('./pages/ReservationsPage'),
   () => import('./pages/AboutPage'),
   () => import('./pages/CandyBarPage'),
   () => import('./pages/ReviewsPage'),
@@ -81,6 +81,8 @@ function RouteFallback() {
 }
 
 function MainApp() {
+  const location = useLocation();
+  const isPasswordReset = location.pathname === '/resetare-parola';
   const seen =
     typeof sessionStorage !== 'undefined' &&
     sessionStorage.getItem('emanuela_splash_seen') === '1';
@@ -89,10 +91,19 @@ function MainApp() {
   // Start warming data + route chunks immediately — this runs underneath the
   // splash so the Home page is ready by the time the intro finishes.
   useEffect(() => {
+    if (isPasswordReset) return;
     prefetchCatalog();
     prefetchRoutes();
     warmCandyBarAssets();
-  }, []);
+  }, [isPasswordReset]);
+
+  if (isPasswordReset) {
+    return (
+      <Routes>
+        <Route path="/resetare-parola" element={<PasswordResetPage />} />
+      </Routes>
+    );
+  }
 
   const finishSplash = () => {
     try {
@@ -106,6 +117,8 @@ function MainApp() {
   return (
     <>
       {!splashDone && <SplashScreen onDone={finishSplash} />}
+      {/* Ninsoare / ouă de Paște, cât timp campania e pornită din webadmin */}
+      <SeasonalTheme />
 
       <div className="app-wrapper smooth-scroll">
         {/* Global Header */}
@@ -122,7 +135,7 @@ function MainApp() {
                 <Route path="/candy-bar" element={<CandyBarPage />} />
                 <Route path="/recenzii" element={<ReviewsPage />} />
                 <Route path="/contact" element={<ContactPage />} />
-                <Route path="/rezervari" element={<ReservationsPage />} />
+                <Route path="/rezervari" element={<Navigate to="/meniu" replace />} />
                 <Route path="/profil" element={<ProfilePage />} />
                 <Route path="/comenzi" element={<OrdersPage />} />
                 <Route path="/istoric-comenzi" element={<OrdersPage />} />

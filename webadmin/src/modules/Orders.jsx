@@ -64,6 +64,11 @@ export default function Orders() {
       )
     },
     { key: "locationId", label: "Locație / Zonă", render: (r) => r.locationName || locName(r.locationId) },
+    {
+      key: "pickupCode",
+      label: "Cod ridicare",
+      render: (r) => r.pickupCode ? <code style={{ fontWeight: 800, letterSpacing: "0.08em" }}>{r.pickupCode}</code> : "—"
+    },
     { key: "createdAt", label: "Creată", sortable: true, sortValue: (r) => r.createdAt?.toMillis?.() ?? 0, render: (r) => formatDate(r.createdAt) },
     {
       key: "status",
@@ -96,6 +101,21 @@ export default function Orders() {
             <p><strong>Locație:</strong> {details.pickupLocation?.name || details.locationName || locName(details.locationId)}</p>
             <p><strong>Status Plată:</strong> {details.paymentStatus === "paid_stripe" ? "💳 Plătit Online (Stripe)" : "💵 La primire (Numerar / POS)"}</p>
           </div>
+
+          {details.pickupCode && (
+            <div style={{ background: "#fff1f7", border: "1px solid #f3a9c7", borderRadius: 10, padding: 14, marginBottom: 14 }}>
+              <p style={{ margin: 0, fontSize: "0.8rem", color: "#7a4359", fontWeight: 700 }}>COD DE RIDICARE</p>
+              <p style={{ margin: "4px 0 0", fontFamily: "monospace", fontSize: "1.5rem", fontWeight: 900, letterSpacing: "0.16em" }}>{details.pickupCode}</p>
+            </div>
+          )}
+
+          {details.handoff && (
+            <div style={{ background: "#effaf3", border: "1px solid #b7e3c6", borderRadius: 10, padding: 14, marginBottom: 14 }}>
+              <p style={{ margin: 0 }}><strong>Predare verificată de:</strong> {details.handoff.verifiedByName || details.handoff.verifiedBy || "—"}</p>
+              <p style={{ margin: "4px 0 0" }}><strong>Metodă:</strong> {details.handoff.method === "qr" ? "Scanare QR" : "Cod introdus manual"}</p>
+              <p style={{ margin: "4px 0 0" }}><strong>Data predării:</strong> {details.handoff.verifiedAt ? new Date(details.handoff.verifiedAt).toLocaleString("ro-RO") : formatDate(details.completedAt)}</p>
+            </div>
+          )}
 
           {/* Special Surprise Gift Box */}
           {details.isGiftSurprise && details.giftDetails && (
@@ -136,6 +156,17 @@ export default function Orders() {
               {details.pickupLocation.phone && <p style={{ margin: "4px 0 0 0", fontSize: "0.85rem", color: "#666" }}><strong>Telefon:</strong> {details.pickupLocation.phone}</p>}
             </div>
           )}
+          {details.pickupAt && (
+            <div style={{ background: "#eef8ff", padding: "10px", borderRadius: "6px", marginBottom: "14px", border: "1px solid #cde8f7" }}>
+              <p style={{ margin: 0 }}><strong>Ora solicitată pentru ridicare:</strong> {details.pickupAt}</p>
+            </div>
+          )}
+          {Number(details.discountAmount) > 0 && (
+            <div style={{ background: "#effaf3", padding: "10px", borderRadius: "6px", marginBottom: "14px", border: "1px solid #b7e3c6" }}>
+              <p style={{ margin: 0 }}><strong>Promoție:</strong> {details.promotionTitle || details.promotionCode || "Reducere"}</p>
+              <p style={{ margin: "4px 0 0" }}><strong>Cod:</strong> {details.promotionCode || "Aplicare automată (Happy Hour)"} · <strong>Reducere:</strong> {formatMoney(details.discountAmount)}</p>
+            </div>
+          )}
           {details.notes && (
             <div style={{ background: "#fffde7", padding: "10px", borderRadius: "6px", marginBottom: "14px", border: "1px dashed #fbc02d" }}>
               <p style={{ margin: 0, fontSize: "0.85rem" }}><strong>Mențiuni Client:</strong> {details.notes}</p>
@@ -160,6 +191,7 @@ export default function Orders() {
               ))}
             </tbody>
           </table>
+          {Number(details.discountAmount) > 0 && <p className="modal-total" style={{ fontSize: "0.9rem", color: "#666" }}>Subtotal: {formatMoney(details.subtotal)}</p>}
           <p className="modal-total">Total: {formatMoney(details.total)}</p>
         </Modal>
       )}

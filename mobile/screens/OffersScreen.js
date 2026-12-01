@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   StyleSheet, 
   Text, 
@@ -11,21 +11,76 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
+import { GoldenTicketCard } from '../components/GoldenTicket';
+import { isCampaignActive, campaignTheme, describeCampaign, formatShortDate } from '../services/seasonalCampaign';
+import { CandyBarCard, CandyBarRequestModal } from '../components/CandyBarRequest';
 
 const OFFER_TABS = [
   { id: 'all', label: 'Toate', icon: 'sparkles-outline' },
+  { id: 'happy', label: 'Happy Hour', icon: 'flash-outline' },
+  { id: 'last_hour', label: 'Ultima oră', icon: 'timer-outline' },
   { id: 'flash', label: 'Flash Deals', icon: 'flash-outline' },
   { id: 'secret', label: 'Meniu Secret', icon: 'lock-open-outline' },
   { id: 'vouchers', label: 'Cadouri & VIP', icon: 'gift-outline' },
   { id: 'news', label: 'Evenimente', icon: 'newspaper-outline' }
 ];
 
+const toDate = (value) => {
+  if (!value) return null;
+  if (typeof value?.toDate === 'function') return value.toDate();
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getDiscountLabel = (offer) => {
+  const value = Number(offer.discountValue) || 0;
+  if (!value) return offer.promotionKind === 'happy_hour' ? 'HAPPY HOUR' : 'OFERTĂ SPECIALĂ';
+  return offer.discountType === 'fixed' ? `-${value} RON` : `-${value}%`;
+};
+
+const getValidityLabel = (offer) => {
+  const end = toDate(offer.endsAt);
+  if (end) {
+    return `Până la ${end.toLocaleDateString('ro-RO', { day: '2-digit', month: 'short' })}, ${end.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+  if (offer.dailyStartTime && offer.dailyEndTime) {
+    return `Zilnic ${offer.dailyStartTime}–${offer.dailyEndTime}`;
+  }
+  return 'În limita disponibilității';
+};
+
+const isOfferCurrentlyAvailable = (offer, now = new Date()) => {
+  const startsAt = toDate(offer.startsAt);
+  const endsAt = toDate(offer.endsAt);
+  if ((startsAt && now < startsAt) || (endsAt && now > endsAt)) return false;
+  const activeDays = Array.isArray(offer.activeDays) ? offer.activeDays.map(Number) : [];
+  if (activeDays.length && !activeDays.includes(now.getDay())) return false;
+  if (offer.dailyStartTime && offer.dailyEndTime) {
+    const toMinutes = (value) => {
+      const [hours, minutes] = value.split(':').map(Number);
+      return hours * 60 + minutes;
+    };
+    const start = toMinutes(offer.dailyStartTime);
+    const end = toMinutes(offer.dailyEndTime);
+    const current = now.getHours() * 60 + now.getMinutes();
+    if (!(start <= end ? current >= start && current <= end : current >= start || current <= end)) return false;
+  }
+  return true;
+};
+
 export default function OffersScreen({ navigation }) {
-  const { offers, colors, isLoggedIn, requestAuth: openAuth, t, birthdayVoucherActive } = useApp();
+  const { offers, products, colors, isLoggedIn, requestAuth: openAuth, t, birthdayVoucherActive, seasonalCampaign, user } = useApp();
   const styles = getStyles(colors);
 
   const [activeTab, setActiveTab] = useState('all');
+  const [candyBarVisible, setCandyBarVisible] = useState(false);
   const [activeModalOffer, setActiveModalOffer] = useState(null);
+  const [clockTick, setClockTick] = useState(Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setClockTick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const requestAuth = () => {
     const reason = t('needAccountDesc');
@@ -50,8 +105,12 @@ export default function OffersScreen({ navigation }) {
     setActiveModalOffer(offer);
   };
 
-  const flashOffers = useMemo(() => offers.filter(o => o.category === 'flash'), [offers]);
+  const happyHourOffers = useMemo(() => offers.filter(o => o.promotionKind === 'happy_hour' && isOfferCurrentlyAvailable(o, new Date(clockTick))), [offers, clockTick]);
+  const lastHourOffers = useMemo(() => offers.filter(o => o.promotionKind === 'last_hour' && Number(o.remainingQuantity) > 0 && isOfferCurrentlyAvailable(o, new Date(clockTick))), [offers, clockTick]);
+  const flashOffers = useMemo(() => offers.filter(o => o.category === 'flash' && !['happy_hour', 'last_hour'].includes(o.promotionKind)), [offers]);
   const secretOffers = useMemo(() => offers.filter(o => o.category === 'secret'), [offers]);
+
+  const getTargetProduct = (offer) => products.find((product) => product.id === offer.targetProductId);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer} showsVerticalScrollIndicator={false}>
@@ -66,6 +125,22 @@ export default function OffersScreen({ navigation }) {
           <Text style={styles.heroSubtitle}>
             Beneficiază de reduceri fulger, sortimente speciale deblocate și cadouri de fidelitate.
           </Text>
+          <View style={styles.heroStatsRow}>
+            <View style={styles.heroStat}>
+              <Text style={styles.heroStatValue}>{offers.length}</Text>
+              <Text style={styles.heroStatLabel}>oferte active</Text>
+            </View>
+            <View style={styles.heroStatDivider} />
+            <View style={styles.heroStat}>
+              <Text style={styles.heroStatValue}>9+1</Text>
+              <Text style={styles.heroStatLabel}>recompensă club</Text>
+            </View>
+            <View style={styles.heroStatDivider} />
+            <View style={styles.heroStat}>
+              <Text style={styles.heroStatValue}>VIP</Text>
+              <Text style={styles.heroStatLabel}>doar în aplicație</Text>
+            </View>
+          </View>
         </View>
       </View>
 
@@ -93,6 +168,79 @@ export default function OffersScreen({ navigation }) {
         })}
       </ScrollView>
 
+      {(activeTab === 'all' || activeTab === 'vouchers') && (
+        <GoldenTicketCard campaign={seasonalCampaign} colors={colors} />
+      )}
+      {(activeTab === 'all' || activeTab === 'news') && (
+        <CandyBarCard colors={colors} onPress={() => setCandyBarVisible(true)} />
+      )}
+
+      {(activeTab === 'all' || activeTab === 'happy') && happyHourOffers.length > 0 && (
+        <View style={styles.sectionBlock}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <View style={styles.happyIcon}><Ionicons name="flash" size={17} color="#fff" /></View>
+              <View>
+                <Text style={styles.sectionHeading}>Happy Hour</Text>
+                <Text style={styles.sectionCaption}>Prețuri speciale, activate automat</Text>
+              </View>
+            </View>
+          </View>
+          {happyHourOffers.map((offer) => (
+            <View key={offer.id} style={styles.happyCard}>
+              <View style={styles.campaignTopRow}>
+                <Text style={styles.campaignEyebrow}>⚡ ACUM ÎN APLICAȚIE</Text>
+                <Text style={styles.happyDiscount}>{getDiscountLabel(offer)}</Text>
+              </View>
+              <Text style={styles.campaignTitle}>{offer.title}</Text>
+              <Text style={styles.campaignDescription}>{offer.desc}</Text>
+              <View style={styles.campaignBottomRow}>
+                <View><Text style={styles.campaignMetaLabel}>INTERVAL</Text><Text style={styles.campaignMetaValue}>{offer.dailyStartTime || '—'} – {offer.dailyEndTime || '—'}</Text></View>
+                <TouchableOpacity style={styles.campaignButton} onPress={() => navigation?.navigate?.(t('menu'))}>
+                  <Text style={styles.campaignButtonText}>Comandă acum</Text><Ionicons name="arrow-forward" size={14} color="#fff" />
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {(activeTab === 'all' || activeTab === 'last_hour') && lastHourOffers.length > 0 && (
+        <View style={styles.sectionBlock}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <View style={styles.lastHourIcon}><Ionicons name="timer" size={17} color="#fff" /></View>
+              <View>
+                <Text style={styles.sectionHeading}>Prăjitura de ultimă oră</Text>
+                <Text style={styles.sectionCaption}>Salvăm bunătățile, tu plătești mai puțin</Text>
+              </View>
+            </View>
+          </View>
+          {lastHourOffers.map((offer) => {
+            const product = getTargetProduct(offer);
+            return (
+              <View key={offer.id} style={styles.lastHourCard}>
+                {product?.imageUrl ? <Image source={{ uri: product.imageUrl }} style={styles.lastHourImage} /> : null}
+                <View style={styles.lastHourBody}>
+                  <View style={styles.campaignTopRow}>
+                    <Text style={styles.lastHourEyebrow}>DOAR {Number(offer.remainingQuantity) || 0} BUCĂȚI</Text>
+                    <Text style={styles.lastHourDiscount}>{getDiscountLabel(offer)}</Text>
+                  </View>
+                  <Text style={styles.campaignTitle}>{offer.title}</Text>
+                  <Text style={styles.campaignDescription}>{offer.desc || 'Lot proaspăt, disponibil la preț redus în limita stocului.'}</Text>
+                  <View style={styles.campaignBottomRow}>
+                    <Text style={styles.expiryTag}>{offer.productExpiryAt ? `Termen: ${toDate(offer.productExpiryAt)?.toLocaleDateString('ro-RO')}` : getValidityLabel(offer)}</Text>
+                    <TouchableOpacity style={[styles.campaignButton, styles.lastHourButton]} onPress={() => navigation?.navigate?.(t('menu'))}>
+                      <Text style={styles.campaignButtonText}>Rezervă</Text><Ionicons name="bag-handle-outline" size={14} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
       {/* 3. Flash Offers Section */}
       {(activeTab === 'all' || activeTab === 'flash') && (
         <View style={styles.sectionBlock}>
@@ -116,9 +264,9 @@ export default function OffersScreen({ navigation }) {
               <View key={offer.id} style={styles.flashCard}>
                 <View style={styles.cardTopRow}>
                   <View style={styles.discountBadge}>
-                    <Text style={styles.discountBadgeText}>-20% REDUCERE</Text>
+                    <Text style={styles.discountBadgeText}>{getDiscountLabel(offer)}</Text>
                   </View>
-                  <Text style={styles.expiryTag}>Valabil până: {offer.expiry || 'Săptămâna aceasta'}</Text>
+                  <Text style={styles.expiryTag}>{getValidityLabel(offer)}</Text>
                 </View>
 
                 <Text style={styles.cardTitle}>{offer.title}</Text>
@@ -126,11 +274,11 @@ export default function OffersScreen({ navigation }) {
 
                 <View style={styles.cardFooter}>
                   <View style={styles.codeSnippet}>
-                    <Text style={styles.codeSnippetLabel}>Cod Promo:</Text>
-                    <Text style={styles.codeSnippetValue}>{offer.code || 'EMANUELA20'}</Text>
+                    <Text style={styles.codeSnippetLabel}>{offer.code ? 'Cod promo:' : 'Aplicare:'}</Text>
+                    <Text style={styles.codeSnippetValue}>{offer.code || 'AUTOMATĂ'}</Text>
                   </View>
                   <TouchableOpacity style={styles.activateBtn} onPress={() => handleActivateOffer(offer)}>
-                    <Text style={styles.activateBtnText}>Activează</Text>
+                    <Text style={styles.activateBtnText}>{offer.code ? 'Folosește' : 'Vezi oferta'}</Text>
                     <Ionicons name="arrow-forward" size={14} color="#12100e" style={{ marginLeft: 4 }} />
                   </TouchableOpacity>
                 </View>
@@ -162,7 +310,7 @@ export default function OffersScreen({ navigation }) {
               </Text>
               <TouchableOpacity
                 style={styles.goToMenuBtn}
-                onPress={() => navigation?.navigate?.('Menu')}
+                onPress={() => navigation?.navigate?.(t('menu'))}
               >
                 <Text style={styles.goToMenuBtnText}>Explorează în Catalog</Text>
               </TouchableOpacity>
@@ -182,7 +330,7 @@ export default function OffersScreen({ navigation }) {
 
                 <TouchableOpacity
                   style={styles.goToMenuBtn}
-                  onPress={() => navigation?.navigate?.('Menu')}
+                  onPress={() => navigation?.navigate?.(t('menu'))}
                 >
                   <Ionicons name="restaurant-outline" size={16} color="#12100e" style={{ marginRight: 6 }} />
                   <Text style={styles.goToMenuBtnText}>Vezi în Meniu</Text>
@@ -249,29 +397,36 @@ export default function OffersScreen({ navigation }) {
             </View>
           </View>
 
-          <View style={styles.newsCard}>
-            <View style={styles.newsDateBadge}>
-              <Ionicons name="calendar-outline" size={12} color={colors.gold} />
-              <Text style={styles.newsDateText}>12 Iunie 2026</Text>
+          {isCampaignActive(seasonalCampaign) ? (
+            <View style={styles.newsCard}>
+              <View style={styles.newsDateBadge}>
+                <Ionicons name="calendar-outline" size={12} color={colors.gold} />
+                <Text style={styles.newsDateText}>{seasonalCampaign.orderUntil ? `Comenzi până pe ${formatShortDate(seasonalCampaign.orderUntil)}` : 'Acum în laborator'}</Text>
+              </View>
+              <Text style={styles.newsTitle}>{seasonalCampaign.title} {campaignTheme(seasonalCampaign)?.emoji}</Text>
+              <Text style={styles.newsDesc}>{describeCampaign(seasonalCampaign).replace('\n', ' · ')}. Comandă din aplicație și ridică în ziua aleasă, fără să stai la coadă.</Text>
             </View>
-            <Text style={styles.newsTitle}>Degustare specială la Târgu Mureș 🍒</Text>
-            <Text style={styles.newsDesc}>
-              Te invităm vineri începând cu ora 18:00 la o degustare gratuită de rețete experimentale cu cireșe de sezon. Locuri limitate! Poți rezerva direct masa din ecranul Rezervări.
-            </Text>
-          </View>
+          ) : null}
 
           <View style={styles.newsCard}>
             <View style={styles.newsDateBadge}>
               <Ionicons name="calendar-outline" size={12} color={colors.gold} />
-              <Text style={styles.newsDateText}>08 Iunie 2026</Text>
+              <Text style={styles.newsDateText}>Tot anul</Text>
             </View>
-            <Text style={styles.newsTitle}>Noutăți din laboratorul Câmpia Turzii 🌿</Text>
+            <Text style={styles.newsTitle}>Degustare gratuită pentru evenimente 🍰</Text>
             <Text style={styles.newsDesc}>
-              Pregătim sortimente noi și candy bar-uri personalizate pentru nunți și botezuri. Consultă-ne pentru oferte personalizate!
+              Pregătești o nuntă, un botez sau un eveniment de firmă? Programează o degustare gratuită prin cererea de Candy Bar din aplicație sau sună la 0755.047.191 (Târgu Mureș) / 0755.175.245 (Câmpia Turzii).
             </Text>
           </View>
         </View>
       )}
+
+      <CandyBarRequestModal
+        visible={candyBarVisible}
+        onClose={() => setCandyBarVisible(false)}
+        user={user}
+        colors={colors}
+      />
 
       {/* Promo Code Modal Simulator */}
       <Modal visible={activeModalOffer !== null} transparent={true} animationType="fade" onRequestClose={() => setActiveModalOffer(null)}>
@@ -290,8 +445,8 @@ export default function OffersScreen({ navigation }) {
             </Text>
 
             <View style={styles.codeTicket}>
-              <Text style={styles.codeTicketText}>{activeModalOffer?.code || 'EMANUELA20'}</Text>
-              <Text style={styles.codeTicketSub}>Valabil la orice comandă</Text>
+              <Text style={styles.codeTicketText}>{activeModalOffer?.code || 'SE APLICĂ AUTOMAT'}</Text>
+              <Text style={styles.codeTicketSub}>{getValidityLabel(activeModalOffer || {})}</Text>
             </View>
 
             <TouchableOpacity style={styles.closePromoBtn} onPress={() => setActiveModalOffer(null)}>
@@ -352,6 +507,33 @@ const getStyles = (colors) => StyleSheet.create({
     color: colors.textMuted,
     lineHeight: 18
   },
+  heroStatsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  heroStat: {
+    flex: 1,
+  },
+  heroStatValue: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  heroStatLabel: {
+    color: colors.textMuted,
+    fontSize: 9,
+    marginTop: 2,
+  },
+  heroStatDivider: {
+    width: 1,
+    height: 28,
+    marginHorizontal: 10,
+    backgroundColor: colors.border,
+  },
   tabsRow: {
     flexDirection: 'row',
     gap: 8,
@@ -393,6 +575,145 @@ const getStyles = (colors) => StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: colors.text
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  sectionCaption: {
+    color: colors.textMuted,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  happyIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ff7900',
+  },
+  lastHourIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e92d79',
+  },
+  happyCard: {
+    padding: 18,
+    borderRadius: 20,
+    backgroundColor: '#fff2df',
+    borderWidth: 1,
+    borderColor: '#ffca80',
+    shadowColor: '#ff7900',
+    shadowOpacity: 0.13,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  campaignTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  campaignEyebrow: {
+    color: '#b44b00',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+  },
+  happyDiscount: {
+    color: '#fff',
+    backgroundColor: '#ff7900',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  campaignTitle: {
+    color: '#2a1b1f',
+    fontSize: 18,
+    fontWeight: '900',
+    marginTop: 12,
+  },
+  campaignDescription: {
+    color: '#715b61',
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 5,
+  },
+  campaignBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 16,
+  },
+  campaignMetaLabel: {
+    color: '#9b7a63',
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  campaignMetaValue: {
+    color: '#2a1b1f',
+    fontSize: 13,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  campaignButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#2a1b1f',
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+  },
+  campaignButtonText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  lastHourCard: {
+    flexDirection: 'row',
+    overflow: 'hidden',
+    borderRadius: 20,
+    backgroundColor: '#fff7fa',
+    borderWidth: 1,
+    borderColor: '#f3a6c5',
+    marginBottom: 10,
+  },
+  lastHourImage: {
+    width: 108,
+    minHeight: 170,
+    backgroundColor: '#f6e5ec',
+  },
+  lastHourBody: {
+    flex: 1,
+    padding: 15,
+  },
+  lastHourEyebrow: {
+    color: '#9b3a55',
+    fontSize: 8,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  lastHourDiscount: {
+    color: '#fff',
+    backgroundColor: '#e92d79',
+    borderRadius: 9,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  lastHourButton: {
+    backgroundColor: '#e92d79',
   },
   countdownBadge: {
     flexDirection: 'row',

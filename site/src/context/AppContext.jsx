@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { translations } from '../mockData/translations';
 import { subscribeActiveLocations } from '../services/catalog';
 import { auth, db } from '../firebase';
+import { PASSWORD_RESET_ACTION_SETTINGS } from '../services/passwordReset';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -33,11 +34,6 @@ function readStoredValue(key, legacyKey) {
   return localStorage.getItem(key) ?? localStorage.getItem(legacyKey);
 }
 
-function getSystemTheme() {
-  if (typeof window === 'undefined' || !window.matchMedia) return 'light';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
 function getIsMobileWeb() {
   if (typeof window === 'undefined') return false;
   return window.innerWidth <= MOBILE_THEME_BREAKPOINT;
@@ -61,11 +57,8 @@ export const AppProvider = ({ children }) => {
 
   const [isCartOpen, setIsCartOpen] = useState(false);
 
-  // Theme support (light default)
-  const [theme, setTheme] = useState(() => {
-    return readStoredValue(STORAGE_KEYS.theme, 'cheesecake_theme') || 'light';
-  });
-  const [systemTheme, setSystemTheme] = useState(getSystemTheme);
+  // The public storefront is intentionally designed as a single light experience.
+  const [theme] = useState('light');
   const [isMobileWeb, setIsMobileWeb] = useState(getIsMobileWeb);
 
   // Language support (ro default)
@@ -108,36 +101,20 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleThemeChange = (event) => {
-      setSystemTheme(event.matches ? 'dark' : 'light');
-    };
     const handleResize = () => {
       setIsMobileWeb(getIsMobileWeb());
     };
 
-    setSystemTheme(media.matches ? 'dark' : 'light');
     setIsMobileWeb(getIsMobileWeb());
-
-    if (media.addEventListener) {
-      media.addEventListener('change', handleThemeChange);
-    } else {
-      media.addListener(handleThemeChange);
-    }
     window.addEventListener('resize', handleResize);
 
     return () => {
-      if (media.removeEventListener) {
-        media.removeEventListener('change', handleThemeChange);
-      } else {
-        media.removeListener(handleThemeChange);
-      }
       window.removeEventListener('resize', handleResize);
     };
   }, []);
 
-  const effectiveTheme = theme || systemTheme;
-  const canToggleTheme = true;
+  const effectiveTheme = 'light';
+  const canToggleTheme = false;
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.theme, theme);
@@ -239,10 +216,7 @@ export const AppProvider = ({ children }) => {
     return () => unsubscribe();
   }, []);
 
-  const toggleTheme = () => {
-    if (isMobileWeb) return;
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
-  };
+  const toggleTheme = () => {};
 
   const addToCart = (product, qty = 1) => {
     setCart(prevCart => {
@@ -313,7 +287,8 @@ export const AppProvider = ({ children }) => {
   };
 
   const resetPassword = async (email) => {
-    await sendPasswordResetEmail(auth, email);
+    auth.languageCode = language || 'ro';
+    await sendPasswordResetEmail(auth, email.trim().toLowerCase(), PASSWORD_RESET_ACTION_SETTINGS);
     return true;
   };
 

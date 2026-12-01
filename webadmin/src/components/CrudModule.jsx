@@ -90,7 +90,7 @@ function FormModal({ title, fields, initial, onClose, onSave }) {
       }
     >
       <form id="crud-form" className="crud-form" onSubmit={submit}>
-        {fields.map((def) => (
+        {fields.filter((def) => !def.showWhen || def.showWhen(values)).map((def) => (
           <div
             key={def.name}
             className={`form-row ${def.type === "checkbox" ? "form-row-inline" : ""}`}

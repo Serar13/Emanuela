@@ -1,0 +1,24 @@
+/* Webadmin pe ecrane înguste: meniul devine o bară sus, cu derulare pe orizontală. */
+@media (max-width: 860px) {
+  .admin-app { flex-direction: column; }
+  .admin-sidebar { width: 100%; height: auto; position: sticky; top: 0; z-index: 30; flex-direction: row; align-items: center; overflow: hidden; }
+  .admin-brand { padding: 10px 14px; border-bottom: 0; flex: none; }
+  .admin-brand span { display: none; }
+  .admin-logo { font-size: 24px; }
+  .admin-brand h2 { font-size: 14px; white-space: nowrap; }
+  .admin-nav { display: flex; flex: 1; gap: 4px; padding: 8px 6px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+  .nav-item { width: auto; white-space: nowrap; padding: 9px 12px; flex: none; }
+  .admin-footer { display: none; }
+  .admin-header { position: static; padding: 14px 16px; }
+  .admin-content { padding: 14px; }
+  .settings-card { padding: 16px; }
+  .settings-card-head { flex-direction: column; gap: 12px; }
+  table { font-size: 13px; }
+}
+
+/* Tabelele se derulează pe orizontală în loc să fie tăiate. */
+@media (max-width: 860px) {
+  .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .table-responsive .admin-table { min-width: 640px; }
+  .card { overflow-x: auto; }
+}

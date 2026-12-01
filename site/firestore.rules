@@ -56,7 +56,17 @@ service cloud.firestore {
 
     match /promotions/{id} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isSignedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount', 'remainingQuantity'])
+            && request.resource.data.usedCount == resource.data.get('usedCount', 0) + 1
+            && (resource.data.get('maxUses', 0) == 0
+                || request.resource.data.usedCount <= resource.data.maxUses)
+            && (resource.data.get('promotionKind', '') != 'last_hour'
+                || (request.resource.data.remainingQuantity >= 0
+                    && request.resource.data.remainingQuantity < resource.data.get('remainingQuantity', 0)
+                    && resource.data.get('remainingQuantity', 0) - request.resource.data.remainingQuantity <= 20)));
     }
 
     match /locations/{id} {
@@ -108,6 +118,16 @@ service cloud.firestore {
     }
 
     // ---- Offer / event requests: anyone may submit; admins manage ----
+    // Golden Ticket: staff-ul înregistrează revendicarea făcută în locație
+    // (canal oficial din regulament); doar adminul o validează sau o respinge.
+    match /goldenTicketClaims/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.status == 'new'
+        && request.resource.data.recordedBy == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
     match /offerRequests/{id} {
       allow read: if isAdmin();
       allow create: if request.resource.data.status == 'new';
@@ -117,13 +137,22 @@ service cloud.firestore {
     // ---- Push Notifications & Campaigns ----
     match /notifications/{id} {
       allow read: if isAdmin() || (isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.target == 'all'));
-      allow create, update, delete: if isAdmin();
+      allow create: if isAdmin()
+        || (isStaff()
+            && request.resource.data.category == 'order_status'
+            && request.resource.data.target == 'user'
+            && request.resource.data.userId is string);
+      allow update, delete: if isAdmin();
     }
 
     // ---- Push device tokens ----
     match /pushTokens/{id} {
       allow read: if isAdmin();
-      allow write: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
     }
   }
 }

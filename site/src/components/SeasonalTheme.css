@@ -1,0 +1,48 @@
+.sx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 900; overflow: hidden; }
+.sx-p { position: absolute; top: -40px; will-change: transform; animation-name: sx-fall; animation-timing-function: linear; animation-iteration-count: infinite; }
+.sx-flake { width: var(--s); height: var(--s); border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(120, 140, 170, .55); }
+.sx-egg { width: var(--s); height: calc(var(--s) * 1.3); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background:
+  linear-gradient(transparent 38%, rgba(255,255,255,.8) 38% 50%, transparent 50% 62%, rgba(233,45,121,.35) 62% 70%, transparent 70%), var(--c);
+  border: 1px solid rgba(0,0,0,.06); animation-name: sx-fall-spin; }
+.sx-tulip, .sx-chick { font-size: calc(var(--s) + 4px); line-height: 1; animation-name: sx-fall-spin; }
+@keyframes sx-fall { 0% { transform: translate3d(0,-40px,0); } 50% { transform: translate3d(calc(var(--drift)*.6), 52vh, 0); } 100% { transform: translate3d(var(--drift), 108vh, 0); } }
+@keyframes sx-fall-spin { 0% { transform: translate3d(0,-40px,0) rotate(0); } 50% { transform: translate3d(calc(var(--drift)*.6), 52vh, 0) rotate(calc(var(--spin)/2)); } 100% { transform: translate3d(var(--drift), 108vh, 0) rotate(var(--spin)); } }
+@media (prefers-reduced-motion: reduce) { .sx-layer { display: none; } }
+
+/* Ecran de pornire */
+.sx-splash-art { position: absolute; inset: 0; pointer-events: none; }
+.sx-splash-art.sx-theme-paste { background: radial-gradient(120% 80% at 50% 42%, rgba(233, 221, 247, .55), rgba(255, 249, 236, 0) 62%), #fff9ec; }
+.sx-splash-art.sx-theme-craciun { background: radial-gradient(120% 80% at 50% 42%, rgba(207, 230, 219, .6), rgba(244, 248, 245, 0) 62%), #f4f8f5; }
+.sx-splash-egg { position: absolute; width: 34px; height: 44px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; border: 1px solid rgba(0,0,0,.06);
+  background: linear-gradient(transparent 38%, rgba(255,255,255,.8) 38% 50%, transparent 50% 62%, rgba(233,45,121,.35) 62% 70%, transparent 70%), var(--c); animation: sx-bob 3.6s ease-in-out infinite; }
+.sx-splash-egg.e1 { top: 14%; left: 10%; transform: rotate(-14deg); } .sx-splash-egg.e2 { top: 22%; right: 12%; width: 42px; height: 54px; transform: rotate(12deg); animation-delay: -.8s; }
+.sx-splash-egg.e3 { bottom: 20%; left: 16%; width: 40px; height: 52px; transform: rotate(10deg); animation-delay: -1.4s; } .sx-splash-egg.e4 { bottom: 14%; right: 18%; transform: rotate(-12deg); animation-delay: -2s; }
+.sx-splash-egg.e5 { top: 48%; right: 5%; width: 26px; height: 34px; transform: rotate(18deg); animation-delay: -.4s; } .sx-splash-egg.e6 { top: 42%; left: 5%; width: 28px; height: 36px; transform: rotate(-18deg); animation-delay: -1.1s; }
+.sx-splash-emoji { position: absolute; font-size: 30px; animation: sx-bob 4s ease-in-out infinite; }
+.sx-splash-emoji.t1 { top: 30%; left: 20%; } .sx-splash-emoji.t2 { bottom: 28%; right: 14%; animation-delay: -1s; } .sx-splash-emoji.t3 { top: 12%; right: 30%; animation-delay: -2s; }
+@keyframes sx-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+.sx-splash-line { display: block; margin-top: 10px; font-size: 18px; font-weight: 700; text-align: center; letter-spacing: .02em; }
+@media (prefers-reduced-motion: reduce) { .sx-splash-egg, .sx-splash-emoji { animation: none; } }
+
+/* Eticheta spre oferta campaniei: jos-stânga, mică, se poate închide */
+.sx-pill { position: fixed; left: 16px; bottom: 16px; z-index: 900; display: flex; align-items: center; border-radius: 999px; color: #fff;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.25); max-width: calc(100vw - 96px); }
+.sx-pill.sx-theme-craciun { background: #1f5c4a; border-color: #c9962b; }
+.sx-pill.sx-theme-paste { background: #7b5bb5; border-color: #f2bf78; }
+.sx-pill-link { display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 12px; color: inherit; text-decoration: none; min-width: 0; }
+.sx-pill-emoji { font-size: 24px; line-height: 1; }
+.sx-pill-text { min-width: 0; }
+.sx-pill strong { display: block; font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-pill small { display: block; font-size: 12px; opacity: .85; white-space: nowrap; }
+.sx-pill-go { font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.18); white-space: nowrap; margin-left: 4px; }
+.sx-pill-x { border: 0; background: none; color: rgba(255,255,255,.8); font-size: 22px; line-height: 1; padding: 6px 14px 8px 8px; cursor: pointer; }
+.sx-pill-x:hover { color: #fff; }
+@media (max-width: 560px) {
+  .sx-pill-go, .sx-pill small { display: none; }
+  .sx-pill { left: 12px; bottom: 12px; max-width: calc(100vw - 100px); }
+  .sx-pill-link { padding: 6px 4px 6px 10px; }
+}
+
+/* Pe ecranul de pornire, ouăle și zăpada trec în spatele siglei, nu peste ea. */
+.cch-splash .sx-layer { z-index: 0; position: absolute; }
+.cch-splash .cch-splash-stage { z-index: 1; }

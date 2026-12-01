@@ -179,3 +179,11 @@
   cursor: not-allowed;
   filter: grayscale(0.4);
 }
+
+/* Pachetele de sezon sunt afișe pătrate cu titlul sus: nu le tăiem din partea de sus. */
+.product-image.product-image--poster { object-position: center top; }
+
+/* Preț vechi tăiat + procent de reducere pe poză */
+.product-old-price { color: var(--color-text-muted); text-decoration: line-through; font-size: 14px; margin-right: 8px; }
+.product-price.on-sale { color: var(--color-gold); }
+.product-sale-badge { position: absolute; top: 12px; left: 12px; background: var(--color-gold); color: #fff; font-size: 12px; font-weight: 800; padding: 5px 10px; border-radius: 999px; box-shadow: 0 4px 12px rgba(233,45,121,.3); z-index: 2; }

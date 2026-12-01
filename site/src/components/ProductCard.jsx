@@ -11,9 +11,12 @@ export default function ProductCard({ product }) {
         <img
           src={product.image}
           alt={product.name}
-          className="product-image"
+          className={`product-image ${/\/images\/craciun\/pachet-/.test(product.image || '') ? 'product-image--poster' : ''}`}
           loading="lazy"
         />
+        {Number(product.oldPrice) > product.price && (
+          <span className="product-sale-badge">-{Math.round((1 - product.price / Number(product.oldPrice)) * 100)}%</span>
+        )}
         {product.weight && <span className="product-weight-badge">{product.weight}</span>}
         {isUnavailable && (
           <span className="product-unavailable-badge">{t('productUnavailable')}</span>
@@ -29,7 +32,10 @@ export default function ProductCard({ product }) {
         
         <div className="product-footer">
           <div className="product-price-container">
-            <span className="product-price">{product.price.toFixed(2)}</span>
+            {Number(product.oldPrice) > product.price && (
+              <span className="product-old-price">{Number(product.oldPrice).toFixed(2)}</span>
+            )}
+            <span className={`product-price ${Number(product.oldPrice) > product.price ? 'on-sale' : ''}`}>{product.price.toFixed(2)}</span>
             <span className="product-currency">{t('productCurrency')}</span>
             <span className="product-unit">/ {product.unit}</span>
           </div>

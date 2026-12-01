@@ -2,6 +2,7 @@
 // All getters return [] on failure (errors logged to console) so the UI never crashes.
 import {
   collection,
+  doc,
   getDocs,
   query,
   where,
@@ -191,6 +192,18 @@ export function subscribeActiveLocations(callback, onError) {
     callback([]);
     return () => {};
   }
+}
+
+// ---- Operational order settings -------------------------------------------
+export function subscribeOrderSettings(callback, onError) {
+  return onSnapshot(
+    doc(db, COLLECTIONS.SITE_CONTENT, 'orderSettings'),
+    (snapshot) => callback(snapshot.exists() ? snapshot.data() : null),
+    (error) => {
+      console.error('subscribeOrderSettings failed:', error);
+      onError?.(error);
+    }
+  );
 }
 
 // ---- Reviews ---------------------------------------------------------------

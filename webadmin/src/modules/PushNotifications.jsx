@@ -16,13 +16,13 @@ const TEMPLATES = [
     title: "🤫 Rețetă Secretă Nouă Deblocată!",
     body: "Descoperă noul mousse artizanal cu fistic și fructe de pădure în meniul secret.",
     category: "secret",
-    targetScreen: "Menu"
+    targetScreen: "OrderPickup"
   },
   {
-    title: "🍒 Degustare Gratuită Vineri!",
-    body: "Te așteptăm la ora 18:00 la Târgu Mureș pentru noile sortimente de sezon.",
-    category: "event",
-    targetScreen: "Reservations"
+    title: "🛍️ Comanda ta poate fi ridicată rapid!",
+    body: "Comandă și plătește din aplicație, apoi ridică produsele fără să stai la coadă.",
+    category: "pickup",
+    targetScreen: "Menu"
   },
   {
     title: "🎂 Ai o felie cadou în cont!",
@@ -226,7 +226,7 @@ export default function PushNotifications() {
                 >
                   <option value="Offers">Oferte & Promoții</option>
                   <option value="Menu">Catalog Meniu</option>
-                  <option value="Reservations">Rezervare Masă</option>
+                  <option value="OrderPickup">Comandă & Ridicare</option>
                   <option value="Profile">Profil & Portofel</option>
                 </select>
               </div>

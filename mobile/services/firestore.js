@@ -5,6 +5,9 @@ import {
   orderBy,
   getDocs,
   addDoc,
+  doc,
+  updateDoc,
+  increment,
   serverTimestamp
 } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -107,6 +110,17 @@ export const createOrder = async (data) => {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
+    if (data.promotionId) {
+      try {
+        const promotionUpdate = { usedCount: increment(1) };
+        if (data.promotionKind === 'last_hour' && Number(data.promotionQuantity) > 0) {
+          promotionUpdate.remainingQuantity = increment(-Number(data.promotionQuantity));
+        }
+        await updateDoc(doc(db, COLLECTIONS.PROMOTIONS, data.promotionId), promotionUpdate);
+      } catch (promotionError) {
+        console.warn('[firestore] promotion usage update failed:', promotionError);
+      }
+    }
     return ref.id;
   } catch (err) {
     console.error('[firestore] createOrder failed:', err);
