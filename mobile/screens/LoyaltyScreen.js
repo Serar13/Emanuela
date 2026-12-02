@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   StyleSheet, 
   Text, 
@@ -6,53 +6,96 @@ import {
   ScrollView, 
   TouchableOpacity, 
   Alert,
-  Modal 
+  Modal,
+  Image
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import QRCode from 'react-native-qrcode-svg';
 import { useApp } from '../context/AppContext';
 
-const SWEET_PASSPORT_ITEMS = [
-  { id: 'p1', name: 'Mousse Trio Ciocolată', desc: 'Ciocolată albă, lapte și neagră belgiană', emoji: '🍫' },
-  { id: 'p2', name: 'Tartă Fistic de Bronte', desc: 'Cremă pură de fistic și bezea crocantă', emoji: '🌰' },
-  { id: 'p3', name: 'Pavlova Fructe de Pădure', desc: 'Bezea crocantă și frișcă proaspătă', emoji: '🍓' },
-  { id: 'p4', name: 'Cheesecake Cireșe Negre', desc: 'Cremă fină de brânză și vișine aromate', emoji: '🍒' },
-  { id: 'p5', name: 'Desert Pahar Diplomat', desc: 'Fructe exotice și cremă aerată', emoji: '🧁' },
-  { id: 'p6', name: 'Tartă Meringue Lămâie', desc: 'Cremă acrișoară și bezea flambată', emoji: '🍋' },
-  { id: 'p7', name: 'Caramel Sărat & Alune', desc: 'Blat crocant cu caramel artizanal', emoji: '🍯' },
-  { id: 'p8', name: 'Mousse Mango & Maracuja', desc: 'Inserție tropicală fresh și ciocolată albă', emoji: '🥭' }
-];
-
-export default function LoyaltyScreen() {
-  const { stamps, maxStamps, vipPoints, user, colors, isLoggedIn, requestAuth: openAuth, t } = useApp();
+export default function LoyaltyScreen({ navigation }) {
+  const {
+    stamps,
+    maxStamps,
+    freeStampsRewards,
+    passportStamps,
+    passportRewards,
+    passportCompletedCount,
+    sweetPassportConfig,
+    products,
+    vipPoints,
+    user,
+    colors,
+    isLoggedIn,
+    requestAuth: openAuth,
+    t
+  } = useApp();
   const styles = getStyles(colors);
   const [qrVisible, setQrVisible] = useState(false);
 
-  // Sweet Passport Tasted Items State
-  const [tastedIds, setTastedIds] = useState(['p1', 'p3']);
+  // Build real Sweet Passport items from WebAdmin config (enriched with live catalog)
+  const passportItems = useMemo(() => {
+    const configuredIds = Array.isArray(sweetPassportConfig?.productIds) ? sweetPassportConfig.productIds : [];
+    const configuredSnapshots = Array.isArray(sweetPassportConfig?.items) ? sweetPassportConfig.items : [];
+    const productsById = new Map((products || []).map((p) => [p.id, p]));
+    const snapById = new Map(configuredSnapshots.map((s) => [s.id, s]));
 
-  const handleTogglePassportItem = (item) => {
+    if (configuredIds.length > 0) {
+      return configuredIds
+        .map((id) => {
+          const live = productsById.get(id);
+          const snap = snapById.get(id);
+          if (!live && !snap) return null;
+          return {
+            id,
+            name: live?.name || snap?.name || 'Produs Emanuela',
+            desc: live?.description || `${Number(live?.price ?? snap?.price ?? 0).toFixed(0)} RON`,
+            image: live?.image || live?.imageUrl || snap?.image || '',
+            categoryId: live?.categoryId || live?.category || snap?.categoryId || ''
+          };
+        })
+        .filter(Boolean);
+    }
+
+    // Graceful fallback if admin hasn't selected products yet: first 6 active products
+    return (products || []).slice(0, 6).map((p) => ({
+      id: p.id,
+      name: p.name,
+      desc: p.description || `${Number(p.price || 0).toFixed(0)} RON`,
+      image: p.image || p.imageUrl || '',
+      categoryId: p.categoryId || p.category || ''
+    }));
+  }, [sweetPassportConfig, products]);
+
+  const tastedIds = useMemo(() => {
+    const validSet = new Set(passportItems.map((i) => i.id));
+    return (Array.isArray(passportStamps) ? passportStamps : []).filter((id) => validSet.has(id));
+  }, [passportItems, passportStamps]);
+
+  const handlePassportItemPress = (item, isTasted) => {
     if (!isLoggedIn) {
       requestAuth();
       return;
     }
-    const alreadyTasted = tastedIds.includes(item.id);
-    if (alreadyTasted) {
-      setTastedIds(prev => prev.filter(id => id !== item.id));
-    } else {
-      const nextTasted = [...tastedIds, item.id];
-      setTastedIds(nextTasted);
-      if (nextTasted.length === SWEET_PASSPORT_ITEMS.length) {
-        Alert.alert(
-          'Felicitări, Connoisseur Emanuela! 👑🎉',
-          'Ai degustat toate cele 8 arome semnătură! Ai deblocat o prăjitură gratuită din orice vitrină și acces la sesiunile private de degustare.'
-        );
-      } else {
-        Alert.alert(
-          `Aromă Ștampilată! 🏷️ ${item.emoji}`,
-          `Ai adăugat "${item.name}" în Pașaportul tău Dulce! (${nextTasted.length}/${SWEET_PASSPORT_ITEMS.length} arome degustate)`
-        );
-      }
+    if (isTasted) {
+      Alert.alert(
+        `✅ ${item.name}`,
+        'Această aromă este deja ștampilată în Pașaportul tău Dulce! Continuă să le descoperi pe toate pentru a câștiga premiul.'
+      );
+      return;
     }
+    Alert.alert(
+      `🔒 ${item.name}`,
+      'Ștampila se deblochează automat când finalizezi o comandă cu acest produs în aplicație, sau când îl cumperi fizic din cofetărie și arăți codul tău QR la casă.',
+      [
+        { text: 'Închide', style: 'cancel' },
+        { text: 'Arată QR la Casă', onPress: () => setQrVisible(true) },
+        {
+          text: 'Vezi în Meniu',
+          onPress: () => navigation?.navigate?.(t('menu'), { productId: item.id, categoryId: item.categoryId, _pushTs: Date.now() })
+        }
+      ]
+    );
   };
 
   // Determine VIP Tier
@@ -73,7 +116,7 @@ export default function LoyaltyScreen() {
     tierColor = '#c0c0c0';
   }
 
-  // Generate stamp grid items
+  // Generate stamp grid items (9 paid + 10th FREE gift slot)
   const renderStamps = () => {
     const stampItems = [];
     for (let i = 0; i < maxStamps; i++) {
@@ -81,13 +124,19 @@ export default function LoyaltyScreen() {
       stampItems.push(
         <View key={i} style={[styles.stampSlot, isStamped && styles.stampSlotActive]}>
           {isStamped ? (
-            <Ionicons name="ice-cream" size={28} color={colors.bg} />
+            <Ionicons name="checkmark" size={26} color={colors.bg} />
           ) : (
             <Text style={styles.stampNumber}>{i + 1}</Text>
           )}
         </View>
       );
     }
+    stampItems.push(
+      <View key="free-slot" style={[styles.stampSlot, { borderColor: colors.gold, borderStyle: 'dashed' }]}>
+        <Text style={{ fontSize: 18 }}>🎁</Text>
+        <Text style={{ fontSize: 9, fontWeight: '800', color: colors.gold }}>GRATIS</Text>
+      </View>
+    );
     return stampItems;
   };
 
@@ -114,75 +163,108 @@ export default function LoyaltyScreen() {
           <Text style={styles.cardTitle}>Emanuela Loyalty Card</Text>
           <Ionicons name="ribbon" size={24} color={colors.gold} />
         </View>
-        <Text style={styles.cardSubtitle}>{t('stampNotice')}</Text>
+        <Text style={styles.cardSubtitle}>
+          {sweetPassportConfig?.stampsRewardLabel || '9 ștampile → a 10-a GRATIS'} · Scanează QR-ul la casă sau comandă în aplicație.
+        </Text>
         
+        {freeStampsRewards > 0 && (
+          <View style={{ backgroundColor: '#ecfdf5', borderColor: '#10b981', borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 }}>
+            <Text style={{ color: '#065f46', fontWeight: '800', fontSize: 14 }}>
+              🎁 Ai {freeStampsRewards}× „A 10-a GRATIS” disponibilă!
+            </Text>
+            <Text style={{ color: '#047857', fontSize: 12, marginTop: 2 }}>
+              Arată codul tău QR la casă pentru revendicare.
+            </Text>
+          </View>
+        )}
+
         {/* Stamp Grid */}
         <View style={styles.stampGrid}>
           {renderStamps()}
         </View>
 
         <Text style={styles.stampsLeftText}>
-          {maxStamps - stamps} {t('stampsLeftText')}
+          Încă {Math.max(0, maxStamps - stamps)} ștampile până la a {maxStamps + 1}-a GRATIS!
         </Text>
       </View>
 
       {/* QR Code trigger */}
       <TouchableOpacity style={styles.qrButton} onPress={() => (isLoggedIn ? setQrVisible(true) : requestAuth())}>
         <Ionicons name="qr-code-outline" size={22} color={colors.cardBg} />
-        <Text style={styles.qrButtonText}>Scanează la Casă</Text>
+        <Text style={styles.qrButtonText}>Arată Codul QR la Casă</Text>
       </TouchableOpacity>
 
       {/* 2. THE SWEET TASTE PASSPORT (Pașaportul Dulce Emanuela) */}
       <View style={styles.passportCard}>
         <View style={styles.passportHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={{ fontSize: 24, marginRight: 8 }}>📖</Text>
-            <View>
-              <Text style={styles.passportTitle}>Pașaportul Dulce Emanuela</Text>
-              <Text style={styles.passportSubtitle}>Harta celor 8 arome semnătură ale laboratorului</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+            <Text style={{ fontSize: 24, marginRight: 8 }}>🛂</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.passportTitle}>{sweetPassportConfig?.title || 'Pașaportul Dulce Emanuela'}</Text>
+              <Text style={styles.passportSubtitle}>
+                {sweetPassportConfig?.subtitle || 'Se bifează automat la comenzi finalizate sau prin QR la casă'}
+              </Text>
             </View>
           </View>
           <View style={styles.passportCounterBadge}>
             <Text style={styles.passportCounterText}>
-              {tastedIds.length} / {SWEET_PASSPORT_ITEMS.length}
+              {tastedIds.length} / {passportItems.length}
             </Text>
           </View>
         </View>
 
+        {passportRewards > 0 && (
+          <View style={{ backgroundColor: '#fef3c7', borderColor: '#f59e0b', borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 }}>
+            <Text style={{ color: '#92400e', fontWeight: '800', fontSize: 14 }}>
+              👑 Ai {passportRewards}× Premiu Pașaport Complet disponibil!
+            </Text>
+            <Text style={{ color: '#b45309', fontSize: 12, marginTop: 2 }}>
+              {sweetPassportConfig?.rewardTitle || '1 Prăjitură Cadou din vitrină'} · Arată QR-ul la casă.
+            </Text>
+          </View>
+        )}
+
         {/* Passport Progress Bar */}
         <View style={styles.passportProgressBarBg}>
-          <View style={[styles.passportProgressBarFill, { width: `${(tastedIds.length / SWEET_PASSPORT_ITEMS.length) * 100}%` }]} />
+          <View
+            style={[
+              styles.passportProgressBarFill,
+              { width: `${passportItems.length ? (tastedIds.length / passportItems.length) * 100 : 0}%` }
+            ]}
+          />
         </View>
 
         <Text style={styles.passportMilestoneText}>
-          {tastedIds.length >= 8 
-            ? '👑 Felicitări! Ești oficial Connoisseur Emanuela!'
-            : tastedIds.length >= 4 
-            ? '🥈 Nivel: Explorator Gurmand · Încă 4 arome până la Connoisseur'
-            : '🥉 Nivel: Inițiat în Dulce · Apasă pe o aromă degustată pentru ștampilă'}
+          {passportCompletedCount > 0
+            ? `👑 Connoisseur Emanuela (${passportCompletedCount}× completat) · Mai ai ${Math.max(0, passportItems.length - tastedIds.length)} arome pentru următorul premiu!`
+            : `Încă ${Math.max(0, passportItems.length - tastedIds.length)} arome de descoperit pentru a debloca premiul complet!`}
         </Text>
 
         {/* Passport Grid */}
         <View style={styles.passportGrid}>
-          {SWEET_PASSPORT_ITEMS.map(item => {
+          {passportItems.map(item => {
             const isTasted = tastedIds.includes(item.id);
             return (
               <TouchableOpacity
                 key={item.id}
                 style={[styles.passportItemCard, isTasted && styles.passportItemCardTasted]}
-                onPress={() => handleTogglePassportItem(item)}
-                activeOpacity={0.7}
+                onPress={() => handlePassportItemPress(item, isTasted)}
+                activeOpacity={0.75}
               >
                 <View style={styles.passportItemTop}>
-                  <Text style={{ fontSize: 24 }}>{item.emoji}</Text>
+                  {item.image ? (
+                    <Image source={{ uri: item.image }} style={{ width: 34, height: 34, borderRadius: 8 }} />
+                  ) : (
+                    <Text style={{ fontSize: 22 }}>🍰</Text>
+                  )}
                   <View style={[styles.stampPill, isTasted && styles.stampPillActive]}>
                     <Ionicons 
-                      name={isTasted ? "checkmark-circle" : "ellipse-outline"} 
-                      size={14} 
+                      name={isTasted ? "checkmark-circle" : "lock-closed-outline"} 
+                      size={13} 
                       color={isTasted ? '#12100e' : colors.textMuted} 
                     />
                     <Text style={[styles.stampPillText, isTasted && styles.stampPillTextActive]}>
-                      {isTasted ? 'Degustat' : 'Netestat'}
+                      {isTasted ? 'Ștampilat' : 'De gustat'}
                     </Text>
                   </View>
                 </View>
@@ -196,9 +278,9 @@ export default function LoyaltyScreen() {
 
         {/* Connoisseur perk note */}
         <View style={styles.connoisseurNote}>
-          <Ionicons name="sparkles" size={16} color={colors.gold} />
+          <Ionicons name="trophy-outline" size={16} color={colors.gold} />
           <Text style={styles.connoisseurNoteText}>
-            Colecționează toate cele 8 ștampile pentru a debloca o prăjitură gratuită la alegere și invitație la degustările exclusive din laborator!
+            Premiu la completarea integrală ({passportItems.length}/{passportItems.length}): {sweetPassportConfig?.rewardTitle || '1 Prăjitură Cadou din vitrină + Badge Connoisseur 👑'}
           </Text>
         </View>
       </View>
@@ -253,24 +335,28 @@ export default function LoyaltyScreen() {
         </View>
       </View>
 
-      {/* QR Code Modal Simulator */}
-      <Modal visible={qrVisible} transparent={true} animationType="fade">
+      {/* Real Scannable Member QR Modal */}
+      <Modal visible={qrVisible} transparent={true} animationType="fade" onRequestClose={() => setQrVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.qrModalContainer}>
             <View style={styles.qrModalHeader}>
-              <Text style={styles.qrModalTitle}>Scanează Codul</Text>
+              <Text style={styles.qrModalTitle}>Codul tău QR de Membru</Text>
               <TouchableOpacity onPress={() => setQrVisible(false)}>
                 <Ionicons name="close" size={28} color={colors.text} />
               </TouchableOpacity>
             </View>
             
             <Text style={styles.qrModalDesc}>
-              Arată codul de client personalului. Punctele sunt acordate și validate de echipa Emanuela.
+              Arată acest QR vânzătoarei când cumperi fizic (cash sau card) pentru ștampile (a 10-a gratis), Pașaportul Dulce și revendicarea premiilor.
             </Text>
 
-            <View style={styles.qrBox}>
-              <Ionicons name="person-circle-outline" size={72} color={colors.gold} />
-              <Text style={[styles.qrModalTitle, { marginTop: 12 }]}>EM-{(user?.uid || '').slice(-8).toUpperCase()}</Text>
+            <View style={[styles.qrBox, { backgroundColor: '#ffffff', padding: 20 }]}>
+              {user?.uid ? (
+                <QRCode value={`EM-MEMBER:${user.uid}`} size={190} backgroundColor="#ffffff" color="#111827" />
+              ) : null}
+              <Text style={[styles.qrModalTitle, { marginTop: 14, color: '#111827', letterSpacing: 1 }]}>
+                EM-{(user?.uid || '').slice(-8).toUpperCase()}
+              </Text>
             </View>
           </View>
         </View>

@@ -75,19 +75,74 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    // ---- Staff loyalty update validator ----
+    // Restricts counter staff updates on users/{userId} to loyalty fields only.
+    function isValidStaffLoyaltyUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let data = request.resource.data;
+      return affected.hasOnly([
+          'stamps', 'vipPoints', 'freeStampsRewards',
+          'passportStamps', 'passportRewards', 'passportCompletedCount',
+          'updatedAt'
+        ])
+        && affected.size() > 0
+        && (!affected.hasAny(['stamps']) || (data.stamps is number && data.stamps >= 0 && data.stamps <= 100000))
+        && (!affected.hasAny(['vipPoints']) || (data.vipPoints is number && data.vipPoints >= 0 && data.vipPoints <= 10000000))
+        && (!affected.hasAny(['freeStampsRewards']) || (
+            (data.freeStampsRewards is number && data.freeStampsRewards >= 0 && data.freeStampsRewards <= 10000)
+            || (data.freeStampsRewards is list && data.freeStampsRewards.size() <= 100)
+          ))
+        && (!affected.hasAny(['passportStamps']) || (
+            (data.passportStamps is list && data.passportStamps.size() <= 100)
+            || (data.passportStamps is map && data.passportStamps.size() <= 100)
+          ))
+        && (!affected.hasAny(['passportRewards']) || (
+            (data.passportRewards is number && data.passportRewards >= 0 && data.passportRewards <= 10000)
+            || (data.passportRewards is list && data.passportRewards.size() <= 100)
+          ))
+        && (!affected.hasAny(['passportCompletedCount']) || (data.passportCompletedCount is number && data.passportCompletedCount >= 0 && data.passportCompletedCount <= 10000))
+        && (!affected.hasAny(['updatedAt']) || data.updatedAt is timestamp);
+    }
+
+    // ---- Loyalty transaction validator ----
+    // Collection: loyaltyTransactions/{id}
+    // Counter QR scan audit logs written by staff; readable by admins and the owning customer.
+    function isValidLoyaltyTransaction(data) {
+      return data.keys().size() <= 25
+        && data.staffId is string && data.staffId.size() > 0 && data.staffId.size() <= 128
+        && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
     // ---- Users / loyalty ----
-    // Users can read/write their own profile. Admins can read/write any profile.
+    // Users can read/write their own profile. Staff can read profiles for counter QR scans
+    // and update only loyalty fields. Admins can read/write any profile.
     // A user may never grant themselves the admin role.
     match /users/{userId} {
-      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+      allow read: if isStaff() || (isSignedIn() && request.auth.uid == userId);
       allow create: if isSignedIn() && request.auth.uid == userId
         && (!('role' in request.resource.data) || request.resource.data.role == 'customer')
         && hasSafeLoyaltyDefaults();
       allow update: if isAdmin()
         || (isSignedIn() && request.auth.uid == userId
             && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['name', 'phone', 'email', 'birthday', 'updatedAt']));
+              .hasOnly(['name', 'phone', 'email', 'birthday', 'updatedAt']))
+        || (isStaff() && isValidStaffLoyaltyUpdate());
       allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+    }
+
+    // ---- Loyalty transactions (counter QR scan audit logs) ----
+    match /loyaltyTransactions/{id} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isStaff()
+        && request.resource.data.staffId == request.auth.uid
+        && isValidLoyaltyTransaction(request.resource.data);
+      allow update: if isAdmin()
+        && isValidLoyaltyTransaction(request.resource.data)
+        && request.resource.data.staffId == resource.data.staffId
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
     }
 
     // ---- Admin-managed catalog (public read of active items) ----

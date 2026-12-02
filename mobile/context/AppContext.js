@@ -494,6 +494,10 @@ export const AppProvider = ({ children }) => {
           let balanceVal = 0;
           let vipPointsVal = 0;
           let stampsVal = 0;
+          let freeStampsRewardsVal = 0;
+          let passportStampsVal = [];
+          let passportRewardsVal = 0;
+          let passportCompletedCountVal = 0;
           let birthdayVoucherActiveVal = false;
 
           if (docSnap.exists()) {
@@ -504,6 +508,10 @@ export const AppProvider = ({ children }) => {
             balanceVal = userData.balance !== undefined ? userData.balance : balanceVal;
             vipPointsVal = userData.vipPoints !== undefined ? userData.vipPoints : vipPointsVal;
             stampsVal = userData.stamps !== undefined ? userData.stamps : stampsVal;
+            freeStampsRewardsVal = Number(userData.freeStampsRewards) || 0;
+            passportStampsVal = Array.isArray(userData.passportStamps) ? userData.passportStamps : [];
+            passportRewardsVal = Number(userData.passportRewards) || 0;
+            passportCompletedCountVal = Number(userData.passportCompletedCount) || 0;
             birthdayVoucherActiveVal = userData.birthdayVoucherActive !== undefined ? userData.birthdayVoucherActive : birthdayVoucherActiveVal;
           } else {
             // User registered or logged in, but Firestore doc doesn't exist yet
@@ -536,6 +544,10 @@ export const AppProvider = ({ children }) => {
           setBalance(balanceVal);
           setVipPoints(vipPointsVal);
           setStamps(stampsVal);
+          setFreeStampsRewards(freeStampsRewardsVal);
+          setPassportStamps(passportStampsVal);
+          setPassportRewards(passportRewardsVal);
+          setPassportCompletedCount(passportCompletedCountVal);
           setBirthdayVoucherActive(birthdayVoucherActiveVal);
         }, (error) => {
           console.error("Firestore snapshot error:", error);
@@ -570,8 +582,40 @@ export const AppProvider = ({ children }) => {
 
   // 4. Loyalty Program State
   const [stamps, setStamps] = useState(0);
+  const [freeStampsRewards, setFreeStampsRewards] = useState(0);
+  const [passportStamps, setPassportStamps] = useState([]);
+  const [passportRewards, setPassportRewards] = useState(0);
+  const [passportCompletedCount, setPassportCompletedCount] = useState(0);
+  const [sweetPassportConfig, setSweetPassportConfig] = useState({
+    title: 'Pașaportul Dulce Emanuela',
+    subtitle: 'Colecționează toate aromele alese de laborator și câștigă premiul!',
+    rewardTitle: '1 Prăjitură Cadou din vitrină + Badge Connoisseur 👑',
+    stampsForFree: 9,
+    stampsRewardLabel: 'A 10-a cafea / prăjitură GRATIS',
+    productIds: [],
+    items: []
+  });
   const [vipPoints, setVipPoints] = useState(0);
-  const maxStamps = 9;
+  const maxStamps = Number(sweetPassportConfig.stampsForFree) || 9;
+
+  useEffect(() => {
+    const passportRef = doc(db, COLLECTIONS.SITE_CONTENT, 'sweetPassport');
+    return onSnapshot(
+      passportRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          setSweetPassportConfig((prev) => ({
+            ...prev,
+            ...data,
+            productIds: Array.isArray(data.productIds) ? data.productIds : [],
+            items: Array.isArray(data.items) ? data.items : []
+          }));
+        }
+      },
+      (err) => console.warn('Sweet passport listener failed:', err)
+    );
+  }, []);
 
   // 5. Wallet & Balance State
   const [balance, setBalance] = useState(0);
@@ -1125,6 +1169,11 @@ export const AppProvider = ({ children }) => {
       deleteAccount,
       stamps,
       maxStamps,
+      freeStampsRewards,
+      passportStamps,
+      passportRewards,
+      passportCompletedCount,
+      sweetPassportConfig,
       vipPoints,
       balance,
       birthdayVoucherActive,

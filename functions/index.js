@@ -14,9 +14,11 @@ const COLLECTIONS = {
   USERS: "users",
   ORDERS: "orders",
   PROMOTIONS: "promotions",
+  SITE_CONTENT: "siteContent",
   NOTIFICATIONS: "notifications",
   SCHEDULED_PUSHES: "scheduledPushes",
-  PUSH_TOKENS: "pushTokens"
+  PUSH_TOKENS: "pushTokens",
+  LOYALTY_TRANSACTIONS: "loyaltyTransactions"
 };
 
 function getBucharestNow() {
@@ -506,7 +508,7 @@ exports.preorderPickupReminder = onSchedule(
 );
 
 /**
- * 5. Automatic Kitchen (KDS) Order Status Push Notifications.
+ * 5. Automatic Kitchen (KDS) Order Status Push + Automatic Loyalty / Sweet Passport Stamping.
  */
 exports.onOrderStatusChanged = onDocumentUpdated(
   `${COLLECTIONS.ORDERS}/{orderId}`,
@@ -516,6 +518,115 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     if (!before || !after || !after.userId) return;
     if (before.status === after.status) return;
 
+    // A. Auto-credit stamps (9 -> 10th free) & Sweet Passport when order is completed/delivered
+    if (["completed", "delivered"].includes(after.status) && after.loyaltyProcessed !== true) {
+      try {
+        const userRef = db.collection(COLLECTIONS.USERS).doc(after.userId);
+        const [userSnap, passportSnap] = await Promise.all([
+          userRef.get(),
+          db.collection(COLLECTIONS.SITE_CONTENT).doc("sweetPassport").get()
+        ]);
+
+        if (userSnap.exists) {
+          const userData = userSnap.data() || {};
+          const passportCfg = passportSnap.exists ? (passportSnap.data() || {}) : {};
+          const stampsForFree = Math.max(1, Number(passportCfg.stampsForFree) || 9);
+          const requiredIds = Array.isArray(passportCfg.productIds) ? passportCfg.productIds : [];
+
+          let nextStamps = (Number(userData.stamps) || 0) + 1;
+          let nextFreeRewards = Number(userData.freeStampsRewards) || 0;
+          let unlockedFreeStamp = false;
+          if (nextStamps >= stampsForFree) {
+            nextFreeRewards += Math.floor(nextStamps / stampsForFree);
+            nextStamps = nextStamps % stampsForFree;
+            unlockedFreeStamp = true;
+          }
+
+          const orderProductIds = Array.isArray(after.items)
+            ? after.items.map((it) => it?.productId || it?.id).filter(Boolean)
+            : [];
+
+          const currentPassport = Array.isArray(userData.passportStamps) ? userData.passportStamps : [];
+          const passportSet = new Set(currentPassport);
+          const newlyStamped = [];
+          orderProductIds.forEach((pid) => {
+            if (requiredIds.includes(pid) && !passportSet.has(pid)) {
+              passportSet.add(pid);
+              newlyStamped.push(pid);
+            }
+          });
+
+          let nextPassportStamps = Array.from(passportSet);
+          let nextPassportRewards = Number(userData.passportRewards) || 0;
+          let nextPassportCompleted = Number(userData.passportCompletedCount) || 0;
+          let unlockedPassport = false;
+
+          if (requiredIds.length > 0 && requiredIds.every((id) => passportSet.has(id))) {
+            nextPassportRewards += 1;
+            nextPassportCompleted += 1;
+            nextPassportStamps = [];
+            unlockedPassport = true;
+          }
+
+          const earnedPoints = Math.max(0, Math.floor((Number(after.total) || 0) / 10));
+
+          await userRef.set({
+            stamps: nextStamps,
+            freeStampsRewards: nextFreeRewards,
+            vipPoints: (Number(userData.vipPoints) || 0) + earnedPoints,
+            passportStamps: nextPassportStamps,
+            passportRewards: nextPassportRewards,
+            passportCompletedCount: nextPassportCompleted,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp()
+          }, { merge: true });
+
+          await event.data.after.ref.update({
+            loyaltyProcessed: true,
+            loyaltyProcessedAt: admin.firestore.FieldValue.serverTimestamp()
+          });
+
+          await db.collection(COLLECTIONS.LOYALTY_TRANSACTIONS).add({
+            userId: after.userId,
+            staffId: "system_order",
+            source: "order_completed",
+            orderId: event.params.orderId,
+            stampsAdded: 1,
+            pointsAdded: earnedPoints,
+            passportItemsAdded: newlyStamped,
+            unlockedFreeStamp,
+            unlockedPassport,
+            createdAt: admin.firestore.FieldValue.serverTimestamp()
+          });
+
+          // Send celebratory push if they unlocked a reward!
+          if (unlockedPassport || unlockedFreeStamp) {
+            const rewardTokens = await resolveSegmentedTokens({
+              segmentType: "user",
+              targetUserId: after.userId
+            });
+            if (rewardTokens.length) {
+              const rewardTitle = unlockedPassport
+                ? "👑 Pașaportul Dulce Complet! Ai câștigat premiul!"
+                : "🎁 Ai deblocat a 10-a GRATIS!";
+              const rewardBody = unlockedPassport
+                ? `Felicitări! ${passportCfg.rewardTitle || "Ai deblocat premiul Pașaportului Dulce"}. Arată QR-ul din aplicație în cofetărie!`
+                : "Ai adunat toate ștampilele! Arată QR-ul de fidelitate la casă pentru produsul tău gratuit.";
+
+              await sendExpoPushBatch(rewardTokens, {
+                title: rewardTitle,
+                body: rewardBody,
+                data: { screen: "Loyalty", category: "loyalty_reward" }
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.error("[onOrderStatusChanged] loyalty auto-stamp failed:", err);
+      }
+      return;
+    }
+
+    // B. KDS status push notifications for preparing / ready
     let title = "";
     let body = "";
 

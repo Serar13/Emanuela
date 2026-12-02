@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, getDoc, addDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
@@ -30,7 +30,7 @@ const formatDeliveryAddress = (order) => {
 };
 
 export default function StaffPortalScreen({ onClose, onViewCustomer }) {
-  const { colors, user, userRole, isAdmin, updateOrderStatus, products, logout, seasonalCampaign } = useApp();
+  const { colors, user, userRole, isAdmin, updateOrderStatus, products, logout, seasonalCampaign, sweetPassportConfig } = useApp();
   const insets = useSafeAreaInsets();
 
   const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'stock'
@@ -43,6 +43,11 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [manualCode, setManualCode] = useState('');
   const [verifiedOrder, setVerifiedOrder] = useState(null);
+  const [scannedMember, setScannedMember] = useState(null);
+  const [memberStampsToAdd, setMemberStampsToAdd] = useState(1);
+  const [memberReceiptAmount, setMemberReceiptAmount] = useState('');
+  const [memberSelectedPassportIds, setMemberSelectedPassportIds] = useState([]);
+  const [savingMemberLoyalty, setSavingMemberLoyalty] = useState(false);
   const [verificationMethod, setVerificationMethod] = useState(null);
   const [verificationError, setVerificationError] = useState('');
   const [scannerLocked, setScannerLocked] = useState(false);
@@ -102,8 +107,40 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
     );
   };
 
-  const verifyPickupReference = (value, method = 'manual') => {
+  const verifyPickupReference = async (value, method = 'manual') => {
     const normalized = String(value || '').trim();
+
+    // 1. Check if it's a Customer Loyalty Member QR (EM-MEMBER:<uid>)
+    if (normalized.startsWith('EM-MEMBER:')) {
+      const memberUid = normalized.slice('EM-MEMBER:'.length).trim();
+      if (!memberUid) {
+        setVerificationError('Cod QR de membru invalid.');
+        setScannerLocked(false);
+        return;
+      }
+      try {
+        const snap = await getDoc(doc(db, 'users', memberUid));
+        if (!snap.exists()) {
+          setVerificationError('Clientul nu a fost găsit în baza de date.');
+          setScannerLocked(false);
+          return;
+        }
+        setVerificationError('');
+        setVerifiedOrder(null);
+        setScannedMember({ uid: memberUid, ...snap.data() });
+        setMemberStampsToAdd(1);
+        setMemberReceiptAmount('');
+        setMemberSelectedPassportIds([]);
+        setScannerLocked(true);
+      } catch (err) {
+        console.error('Member QR lookup failed:', err);
+        setVerificationError('Nu am putut citi profilul clientului. Verifică conexiunea.');
+        setScannerLocked(false);
+      }
+      return;
+    }
+
+    // 2. Otherwise check if it's an Order Pickup QR or 6-digit pickup code
     const parsed = parsePickupQrPayload(normalized);
     const order = parsed
       ? orders.find((item) => item.id === parsed.orderId && item.verificationToken === parsed.verificationToken)
@@ -111,12 +148,14 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
 
     if (!order) {
       setVerifiedOrder(null);
+      setScannedMember(null);
       setVerificationError('Cod invalid sau comandă inexistentă. Verifică bonul și încearcă din nou.');
       setScannerLocked(false);
       return;
     }
 
     setVerificationError('');
+    setScannedMember(null);
     setVerifiedOrder(order);
     setVerificationMethod(parsed ? 'qr' : method);
     setManualCode(String(order.pickupCode || ''));
@@ -125,10 +164,129 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
 
   const resetVerification = () => {
     setVerifiedOrder(null);
+    setScannedMember(null);
+    setMemberStampsToAdd(1);
+    setMemberReceiptAmount('');
+    setMemberSelectedPassportIds([]);
     setVerificationMethod(null);
     setVerificationError('');
     setManualCode('');
     setScannerLocked(false);
+  };
+
+  const passportConfiguredItems = React.useMemo(() => {
+    const ids = Array.isArray(sweetPassportConfig?.productIds) ? sweetPassportConfig.productIds : [];
+    const byId = new Map((products || []).map((p) => [p.id, p]));
+    const snaps = new Map((sweetPassportConfig?.items || []).map((s) => [s.id, s]));
+    return ids.map((id) => ({
+      id,
+      name: byId.get(id)?.name || snaps.get(id)?.name || 'Produs'
+    }));
+  }, [sweetPassportConfig, products]);
+
+  const handleGrantMemberLoyalty = async () => {
+    if (!scannedMember || savingMemberLoyalty) return;
+    setSavingMemberLoyalty(true);
+    try {
+      const stampsForFree = Math.max(1, Number(sweetPassportConfig?.stampsForFree) || 9);
+      const requiredIds = passportConfiguredItems.map((i) => i.id);
+
+      let nextStamps = (Number(scannedMember.stamps) || 0) + Math.max(0, Number(memberStampsToAdd) || 0);
+      let nextFreeRewards = Number(scannedMember.freeStampsRewards) || 0;
+      let unlockedFreeStamp = false;
+      if (nextStamps >= stampsForFree) {
+        nextFreeRewards += Math.floor(nextStamps / stampsForFree);
+        nextStamps = nextStamps % stampsForFree;
+        unlockedFreeStamp = true;
+      }
+
+      const existingPassport = Array.isArray(scannedMember.passportStamps) ? scannedMember.passportStamps : [];
+      const passportSet = new Set([...existingPassport, ...memberSelectedPassportIds]);
+      let nextPassportStamps = Array.from(passportSet);
+      let nextPassportRewards = Number(scannedMember.passportRewards) || 0;
+      let nextPassportCompleted = Number(scannedMember.passportCompletedCount) || 0;
+      let unlockedPassport = false;
+
+      if (requiredIds.length > 0 && requiredIds.every((id) => passportSet.has(id))) {
+        nextPassportRewards += 1;
+        nextPassportCompleted += 1;
+        nextPassportStamps = [];
+        unlockedPassport = true;
+      }
+
+      const receiptNum = Number(String(memberReceiptAmount || '').replace(',', '.')) || 0;
+      const pointsAdded = Math.max(0, Math.floor(receiptNum / 10));
+      const nextVipPoints = (Number(scannedMember.vipPoints) || 0) + pointsAdded;
+
+      await updateDoc(doc(db, 'users', scannedMember.uid), {
+        stamps: nextStamps,
+        freeStampsRewards: nextFreeRewards,
+        vipPoints: nextVipPoints,
+        passportStamps: nextPassportStamps,
+        passportRewards: nextPassportRewards,
+        passportCompletedCount: nextPassportCompleted,
+        updatedAt: serverTimestamp()
+      });
+
+      await addDoc(collection(db, 'loyaltyTransactions'), {
+        userId: scannedMember.uid,
+        staffId: user?.uid || 'staff',
+        staffName: user?.name || user?.email || 'Staff',
+        source: 'counter_qr',
+        stampsAdded: Math.max(0, Number(memberStampsToAdd) || 0),
+        pointsAdded,
+        receiptAmount: receiptNum,
+        passportItemsAdded: memberSelectedPassportIds,
+        unlockedFreeStamp,
+        unlockedPassport,
+        createdAt: serverTimestamp()
+      });
+
+      const congrats = [];
+      if (unlockedFreeStamp) congrats.push('🎁 Clientul a deblocat A 10-A GRATIS!');
+      if (unlockedPassport) congrats.push('👑 Clientul a completat Pașaportul Dulce și a câștigat premiul!');
+
+      Alert.alert(
+        'Fidelitate actualizată ✅',
+        `Acordat lui ${scannedMember.name || 'Client'}: +${memberStampsToAdd} ștampile${memberSelectedPassportIds.length ? `, +${memberSelectedPassportIds.length} arome Pașaport` : ''}${pointsAdded ? `, +${pointsAdded} pct VIP` : ''}.${congrats.length ? `\n\n${congrats.join('\n')}` : ''}`
+      );
+      resetVerification();
+    } catch (err) {
+      console.error('Grant member loyalty failed:', err);
+      Alert.alert('Eroare', 'Nu s-a putut actualiza fidelitatea clientului.');
+    } finally {
+      setSavingMemberLoyalty(false);
+    }
+  };
+
+  const handleRedeemMemberReward = async (rewardKind) => {
+    if (!scannedMember || savingMemberLoyalty) return;
+    setSavingMemberLoyalty(true);
+    try {
+      const updates = { updatedAt: serverTimestamp() };
+      if (rewardKind === 'free_stamp') {
+        updates.freeStampsRewards = Math.max(0, (Number(scannedMember.freeStampsRewards) || 0) - 1);
+      } else {
+        updates.passportRewards = Math.max(0, (Number(scannedMember.passportRewards) || 0) - 1);
+      }
+
+      await updateDoc(doc(db, 'users', scannedMember.uid), updates);
+      await addDoc(collection(db, 'loyaltyTransactions'), {
+        userId: scannedMember.uid,
+        staffId: user?.uid || 'staff',
+        staffName: user?.name || user?.email || 'Staff',
+        source: rewardKind === 'free_stamp' ? 'redeem_10th_free' : 'redeem_passport_reward',
+        createdAt: serverTimestamp()
+      });
+
+      setScannedMember((prev) => (prev ? { ...prev, ...updates } : null));
+      Alert.alert('Premiu revendicat ✅', rewardKind === 'free_stamp' ? 'A 10-a GRATIS a fost marcată ca folosită.' : 'Premiul Pașaportului Dulce a fost marcat ca folosit.');
+    } catch (err) {
+      console.error('Redeem reward failed:', err);
+      Alert.alert('Eroare', 'Nu s-a putut revendica premiul.');
+    } finally {
+      setSavingMemberLoyalty(false);
+    }
   };
 
   const completeVerifiedHandoff = () => {
@@ -578,12 +736,129 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
           <View style={styles.scanIntro}>
             <View style={styles.scanIntroIcon}><Ionicons name="qr-code" size={25} color="#E92D79" /></View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.scanTitle, { color: colors.text }]}>Verifică și predă comanda</Text>
-              <Text style={[styles.scanSubtitle, { color: colors.textMuted }]}>Scanează QR-ul clientului sau introdu codul de 6 cifre de pe bon.</Text>
+              <Text style={[styles.scanTitle, { color: colors.text }]}>Scanează Comandă sau Client</Text>
+              <Text style={[styles.scanSubtitle, { color: colors.textMuted }]}>Scanează QR-ul comenzii (predare) sau QR-ul de membru (ștampile & Pașaport Dulce la casă).</Text>
             </View>
           </View>
 
-          {!verifiedOrder && (
+          {scannedMember && (
+            <View style={[styles.manualCodeCard, { backgroundColor: colors.cardBg, borderColor: '#E92D79', borderWidth: 1.5, marginBottom: 16 }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <View>
+                  <Text style={{ fontSize: 17, fontWeight: '800', color: colors.text }}>
+                    👤 {scannedMember.name || scannedMember.email || 'Client Emanuela'}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                    Ștampile: {Number(scannedMember.stamps) || 0}/{Number(sweetPassportConfig?.stampsForFree) || 9} · Puncte VIP: {Number(scannedMember.vipPoints) || 0}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={resetVerification} style={{ padding: 6 }}>
+                  <Ionicons name="close-circle" size={26} color={colors.textMuted} />
+                </TouchableOpacity>
+              </View>
+
+              {(Number(scannedMember.freeStampsRewards) || 0) > 0 && (
+                <TouchableOpacity
+                  style={{ backgroundColor: '#10b981', borderRadius: 10, padding: 12, marginBottom: 10, alignItems: 'center' }}
+                  onPress={() => handleRedeemMemberReward('free_stamp')}
+                  disabled={savingMemberLoyalty}
+                >
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>
+                    🎁 Revendică A 10-a GRATIS ({scannedMember.freeStampsRewards} disp.)
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {(Number(scannedMember.passportRewards) || 0) > 0 && (
+                <TouchableOpacity
+                  style={{ backgroundColor: '#f59e0b', borderRadius: 10, padding: 12, marginBottom: 10, alignItems: 'center' }}
+                  onPress={() => handleRedeemMemberReward('passport')}
+                  disabled={savingMemberLoyalty}
+                >
+                  <Text style={{ color: '#fff', fontWeight: '800', fontSize: 14 }}>
+                    👑 Revendică Premiu Pașaport Complet ({scannedMember.passportRewards} disp.)
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, marginBottom: 12 }}>
+                <Text style={{ fontWeight: '700', color: colors.text }}>☕ Ștampile de acordat (a 10-a gratis):</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <TouchableOpacity
+                    style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: colors.inputBg, alignItems: 'center', justifyContent: 'center' }}
+                    onPress={() => setMemberStampsToAdd((v) => Math.max(0, v - 1))}
+                  >
+                    <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>−</Text>
+                  </TouchableOpacity>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: colors.text }}>{memberStampsToAdd}</Text>
+                  <TouchableOpacity
+                    style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: colors.inputBg, alignItems: 'center', justifyContent: 'center' }}
+                    onPress={() => setMemberStampsToAdd((v) => Math.min(20, v + 1))}
+                  >
+                    <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>+</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {passportConfiguredItems.length > 0 && (
+                <View style={{ marginBottom: 12 }}>
+                  <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 6 }}>
+                    🛂 Bifează produsele cumpărate din Pașaportul Dulce:
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {passportConfiguredItems.map((item) => {
+                      const alreadyHas = Array.isArray(scannedMember.passportStamps) && scannedMember.passportStamps.includes(item.id);
+                      const isPicked = memberSelectedPassportIds.includes(item.id);
+                      return (
+                        <TouchableOpacity
+                          key={item.id}
+                          disabled={alreadyHas}
+                          onPress={() =>
+                            setMemberSelectedPassportIds((prev) =>
+                              prev.includes(item.id) ? prev.filter((x) => x !== item.id) : [...prev, item.id]
+                            )
+                          }
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 7,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: alreadyHas ? '#10b981' : isPicked ? '#E92D79' : colors.border,
+                            backgroundColor: alreadyHas ? '#ecfdf5' : isPicked ? '#fdf2f8' : colors.inputBg
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: alreadyHas ? '#047857' : isPicked ? '#E92D79' : colors.text }}>
+                            {alreadyHas ? '✓ ' : isPicked ? '+ ' : ''}{item.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
+              <TextInput
+                value={memberReceiptAmount}
+                onChangeText={setMemberReceiptAmount}
+                placeholder="Sumă bon RON (opțional, pentru puncte VIP)"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="decimal-pad"
+                style={[styles.manualCodeInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.inputBg, marginBottom: 12, width: '100%' }]}
+              />
+
+              <TouchableOpacity
+                style={[styles.verifyButton, { width: '100%', paddingVertical: 13 }]}
+                onPress={handleGrantMemberLoyalty}
+                disabled={savingMemberLoyalty}
+              >
+                <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>
+                  {savingMemberLoyalty ? 'Se salvează...' : '✅ Confirmă & Acordă Clientului'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {!verifiedOrder && !scannedMember && (
             <>
               {!cameraPermission?.granted ? (
                 <TouchableOpacity style={styles.cameraPermissionCard} onPress={requestCameraPermission}>

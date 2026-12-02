@@ -1,6 +1,7 @@
 import { useState } from "react";
 import CrudModule from "../components/CrudModule";
 import LastHourRescuePanel from "../components/LastHourRescuePanel";
+import SweetPassportPanel from "../components/SweetPassportPanel";
 import { COLLECTIONS, DISCOUNT_TYPES } from "../services/collections";
 import { useCollection } from "../hooks/useCollection";
 import { Loading, Badge } from "../components/ui";
@@ -34,14 +35,21 @@ export default function Promotions() {
               className={`btn ${viewMode === "last_hour" ? "btn-primary" : ""}`}
               onClick={() => setViewMode("last_hour")}
             >
-              🍰 Ultima Oră a Prăjiturii (Pe categorii & bucăți)
+              🍰 Ultima Oră a Prăjiturii
+            </button>
+            <button
+              type="button"
+              className={`btn ${viewMode === "passport" ? "btn-primary" : ""}`}
+              onClick={() => setViewMode("passport")}
+            >
+              🛂 Pașaportul Dulce & Ștampile
             </button>
             <button
               type="button"
               className={`btn ${viewMode === "all" ? "btn-primary" : ""}`}
               onClick={() => setViewMode("all")}
             >
-              ⚙️ Toate Promoțiile (Cupon / Happy Hour / Ultima Oră)
+              ⚙️ Toate Promoțiile
             </button>
           </div>
         </div>
@@ -59,6 +67,8 @@ export default function Promotions() {
           promotions={promotions}
           onSaved={refreshPromos}
         />
+      ) : viewMode === "passport" ? (
+        <SweetPassportPanel products={products} categories={categories} />
       ) : (
       <CrudModule
       collectionName={COLLECTIONS.PROMOTIONS}
