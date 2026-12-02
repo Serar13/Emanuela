@@ -675,10 +675,10 @@ export const cases = [
       },
       {
         title: 'Arată codul la casă',
-        body: 'Casiera scanează codul și adaugă ștampila.',
+        body: 'Casiera scanează codul de membru și adaugă ștampila.',
         act: async (d) => {
-          await d.tap('Scanează la Casă');
-          await d.expect('Scanează Codul');
+          await d.tap('Arată Codul QR la Casă');
+          await d.expect('Codul tău QR de Membru');
         },
         hold: 3000,
       },
@@ -824,7 +824,7 @@ export const cases = [
         body: 'Tabul „Scanează”: QR-ul clientului sau codul de 6 cifre.',
         act: async (d) => {
           await d.tap('Scanează');
-          await d.expect('Verifică și predă comanda');
+          await d.expect('Scanează Comandă sau Client');
         },
       },
       {
