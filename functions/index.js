@@ -2,6 +2,9 @@ const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const admin = require("firebase-admin");
+// Import modular: același FieldValue ca admin.firestore.FieldValue, dar funcționează
+// și în emulatorul de Functions (care împachetează admin.firestore și pierde câmpurile statice).
+const { FieldValue } = require("firebase-admin/firestore");
 
 admin.initializeApp();
 setGlobalOptions({ region: "europe-west1" });
@@ -93,6 +96,25 @@ async function resolveSegmentedTokens({
   targetUserId = null,
   inactiveDays = 30
 } = {}) {
+  // Un singur client (status comandă, recompensă de fidelitate): citim doar tokenurile
+  // lui și profilul lui, nu toată colecția users. La 10.000 de conturi, varianta veche
+  // citea 10.000+ documente la fiecare „în preparare”/„gata” (~300 ms și cost pe citiri).
+  if (segmentType === "user") {
+    if (!targetUserId) return []; // fără destinatar nu trimitem nimănui (nu „tuturor”)
+    const [ownTokens, userDoc] = await Promise.all([
+      db.collection(COLLECTIONS.PUSH_TOKENS).where("userId", "==", targetUserId).get(),
+      db.collection(COLLECTIONS.USERS).doc(targetUserId).get()
+    ]);
+    const records = ownTokens.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((d) => d.active !== false && typeof d.token === "string" && d.token.startsWith("ExponentPushToken"));
+    const legacy = userDoc.exists ? userDoc.get("pushToken") : null;
+    if (typeof legacy === "string" && legacy.startsWith("ExponentPushToken") && !records.some((r) => r.token === legacy)) {
+      records.push({ id: null, token: legacy, userId: targetUserId });
+    }
+    return records;
+  }
+
   const tokenSnap = await db.collection(COLLECTIONS.PUSH_TOKENS).where("active", "!=", false).get();
   const tokenDocs = tokenSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
@@ -112,10 +134,6 @@ async function resolveSegmentedTokens({
       allTokenRecords.push({ id: null, token: data.pushToken, userId: docSnap.id });
     }
   });
-
-  if (segmentType === "user" && targetUserId) {
-    return allTokenRecords.filter((r) => r.userId === targetUserId);
-  }
 
   if (segmentType === "all") {
     return allTokenRecords;
@@ -277,7 +295,7 @@ exports.dispatchQueuedNotification = onDocumentCreated(
       sentCount: result.sentCount,
       failedCount: result.failedCount,
       dispatchErrors: result.errors,
-      dispatchedAt: admin.firestore.FieldValue.serverTimestamp()
+      dispatchedAt: FieldValue.serverTimestamp()
     });
   }
 );
@@ -368,15 +386,15 @@ exports.runScheduledPushes = onSchedule(
         sentCount: result.sentCount,
         failedCount: result.failedCount,
         status: "sent",
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        dispatchedAt: admin.firestore.FieldValue.serverTimestamp()
+        createdAt: FieldValue.serverTimestamp(),
+        dispatchedAt: FieldValue.serverTimestamp()
       });
 
       const updates = {
         lastRunDate: nowInfo.dateKey,
-        lastRunAt: admin.firestore.FieldValue.serverTimestamp(),
+        lastRunAt: FieldValue.serverTimestamp(),
         nextMessageIndex: (idx + 1) % variants.length,
-        totalRuns: admin.firestore.FieldValue.increment(1)
+        totalRuns: FieldValue.increment(1)
       };
       if (scheduleType === "once") {
         updates.active = false;
@@ -450,8 +468,8 @@ exports.happyHourAutoAlert = onSchedule(
         sentCount: result.sentCount,
         failedCount: result.failedCount,
         status: "sent",
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        dispatchedAt: admin.firestore.FieldValue.serverTimestamp()
+        createdAt: FieldValue.serverTimestamp(),
+        dispatchedAt: FieldValue.serverTimestamp()
       });
 
       await docSnap.ref.update({ lastAutoAlertDate: nowInfo.dateKey });
@@ -501,7 +519,7 @@ exports.preorderPickupReminder = onSchedule(
 
       await docSnap.ref.update({
         pickupReminderSent: true,
-        pickupReminderSentAt: admin.firestore.FieldValue.serverTimestamp()
+        pickupReminderSentAt: FieldValue.serverTimestamp()
       });
     }
   }
@@ -522,16 +540,24 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     if (["completed", "delivered"].includes(after.status) && after.loyaltyProcessed !== true) {
       try {
         const userRef = db.collection(COLLECTIONS.USERS).doc(after.userId);
-        const [userSnap, passportSnap] = await Promise.all([
-          userRef.get(),
-          db.collection(COLLECTIONS.SITE_CONTENT).doc("sweetPassport").get()
-        ]);
+        const orderRef = event.data.after.ref;
+        const passportSnap = await db.collection(COLLECTIONS.SITE_CONTENT).doc("sweetPassport").get();
+        const passportCfg = passportSnap.exists ? (passportSnap.data() || {}) : {};
+        const stampsForFree = Math.max(1, Number(passportCfg.stampsForFree) || 9);
+        const requiredIds = Array.isArray(passportCfg.productIds) ? passportCfg.productIds : [];
+        const earnedPoints = Math.max(0, Math.floor((Number(after.total) || 0) / 10));
+        const orderProductIds = Array.isArray(after.items)
+          ? after.items.map((it) => it?.productId || it?.id).filter(Boolean)
+          : [];
 
-        if (userSnap.exists) {
+        // Tranzacție: când același client are 2-3 comenzi închise în aceeași secundă
+        // (sau casierul scanează QR-ul în paralel), citirea + scrierea profilului nu se
+        // mai calcă una pe alta. Testul de 10.000 de clienți pierdea altfel ștampile.
+        // Marcajul loyaltyProcessed e verificat ÎN tranzacție, ca un retry să nu dubleze.
+        const outcome = await db.runTransaction(async (tx) => {
+          const [orderSnap, userSnap] = await Promise.all([tx.get(orderRef), tx.get(userRef)]);
+          if (!orderSnap.exists || orderSnap.get("loyaltyProcessed") === true || !userSnap.exists) return null;
           const userData = userSnap.data() || {};
-          const passportCfg = passportSnap.exists ? (passportSnap.data() || {}) : {};
-          const stampsForFree = Math.max(1, Number(passportCfg.stampsForFree) || 9);
-          const requiredIds = Array.isArray(passportCfg.productIds) ? passportCfg.productIds : [];
 
           let nextStamps = (Number(userData.stamps) || 0) + 1;
           let nextFreeRewards = Number(userData.freeStampsRewards) || 0;
@@ -541,10 +567,6 @@ exports.onOrderStatusChanged = onDocumentUpdated(
             nextStamps = nextStamps % stampsForFree;
             unlockedFreeStamp = true;
           }
-
-          const orderProductIds = Array.isArray(after.items)
-            ? after.items.map((it) => it?.productId || it?.id).filter(Boolean)
-            : [];
 
           const currentPassport = Array.isArray(userData.passportStamps) ? userData.passportStamps : [];
           const passportSet = new Set(currentPassport);
@@ -568,24 +590,22 @@ exports.onOrderStatusChanged = onDocumentUpdated(
             unlockedPassport = true;
           }
 
-          const earnedPoints = Math.max(0, Math.floor((Number(after.total) || 0) / 10));
-
-          await userRef.set({
+          tx.set(userRef, {
             stamps: nextStamps,
             freeStampsRewards: nextFreeRewards,
             vipPoints: (Number(userData.vipPoints) || 0) + earnedPoints,
             passportStamps: nextPassportStamps,
             passportRewards: nextPassportRewards,
             passportCompletedCount: nextPassportCompleted,
-            updatedAt: admin.firestore.FieldValue.serverTimestamp()
+            updatedAt: FieldValue.serverTimestamp()
           }, { merge: true });
 
-          await event.data.after.ref.update({
+          tx.update(orderRef, {
             loyaltyProcessed: true,
-            loyaltyProcessedAt: admin.firestore.FieldValue.serverTimestamp()
+            loyaltyProcessedAt: FieldValue.serverTimestamp()
           });
 
-          await db.collection(COLLECTIONS.LOYALTY_TRANSACTIONS).add({
+          tx.create(db.collection(COLLECTIONS.LOYALTY_TRANSACTIONS).doc(), {
             userId: after.userId,
             staffId: "system_order",
             source: "order_completed",
@@ -595,8 +615,14 @@ exports.onOrderStatusChanged = onDocumentUpdated(
             passportItemsAdded: newlyStamped,
             unlockedFreeStamp,
             unlockedPassport,
-            createdAt: admin.firestore.FieldValue.serverTimestamp()
+            createdAt: FieldValue.serverTimestamp()
           });
+
+          return { unlockedFreeStamp, unlockedPassport };
+        });
+
+        if (outcome) {
+          const { unlockedFreeStamp, unlockedPassport } = outcome;
 
           // Send celebratory push if they unlocked a reward!
           if (unlockedPassport || unlockedFreeStamp) {

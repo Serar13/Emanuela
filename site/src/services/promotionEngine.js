@@ -5,6 +5,8 @@ const toDate = (value) => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
+export const LAST_HOUR_MAX_PER_ORDER = 20;
+
 const minutesOfDay = (date) => date.getHours() * 60 + date.getMinutes();
 
 const parseTime = (value) => {
@@ -66,17 +68,21 @@ export function evaluatePromotion(promotion, { items = [], subtotal = 0, now = n
   let eligible = eligibleSubtotal(promotion, items);
   let discountedQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
   if (promotion.promotionKind === 'last_hour') {
-    let remaining = Number(promotion.remainingQuantity) || 0;
-    eligible = items.filter((item) => {
+    // Cel mult 20 de bucăți cu reducere pe comandă (aceeași limită ca în firestore.rules),
+    // iar la stoc se scad doar bucățile eligibile, nu tot coșul.
+    const available = Math.min(Number(promotion.remainingQuantity) || 0, LAST_HOUR_MAX_PER_ORDER);
+    let remaining = available;
+    const eligibleItems = items.filter((item) => {
       if (promotion.targetProductId && item.productId !== promotion.targetProductId) return false;
       if (promotion.targetCategoryId && item.categoryId !== promotion.targetCategoryId) return false;
       return true;
-    }).reduce((sum, item) => {
+    });
+    eligible = eligibleItems.reduce((sum, item) => {
       const quantity = Math.min(Number(item.quantity) || 1, remaining);
       remaining -= quantity;
       return sum + (Number(item.price) || 0) * quantity;
     }, 0);
-    discountedQuantity = Math.min(discountedQuantity, Number(promotion.remainingQuantity) || 0);
+    discountedQuantity = available - remaining;
   }
   if (eligible <= 0) return { valid: false, reason: 'Produsele din coș nu sunt eligibile.' };
 

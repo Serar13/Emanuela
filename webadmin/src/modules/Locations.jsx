@@ -91,7 +91,7 @@ export default function Locations() {
           { name: "address", label: "Adresă", type: "text" },
           { name: "phone", label: "Telefon", type: "text" },
           { name: "email", label: "Email", type: "text" },
-          { name: "schedule", label: "Program", type: "text" },
+          { name: "schedule", label: "Program", type: "text", help: "Ex: Luni-Sâmbătă 08:00-20:00; Duminică 10:00-16:00 (sau „Duminică închis”). Aplicația și site-ul oferă ore de ridicare doar în acest program." },
           { name: "description", label: "Descriere", type: "textarea" },
           { name: "imageUrl", label: "Fotografie locație", type: "image", folder: "locations" },
           { name: "floorPlanImageUrl", label: "Fundal plan 2D", type: "image", folder: "floor-plans", help: "Opțional: o schiță văzută de sus peste care sunt poziționate mesele." },

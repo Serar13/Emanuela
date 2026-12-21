@@ -5,10 +5,9 @@ import {
   collection,
   doc,
   addDoc,
-  setDoc,
-  updateDoc,
   increment,
   getDocs,
+  writeBatch,
   query,
   where,
   orderBy,
@@ -26,7 +25,10 @@ export async function createOrder(data) {
   const verificationToken = data.verificationToken || window.crypto.randomUUID();
   const qrPayload = `emanuela://pickup/${encodeURIComponent(docRef.id)}?token=${encodeURIComponent(verificationToken)}`;
 
-  await setDoc(docRef, {
+  // Comanda și consumul promoției într-un singur batch: dacă promoția s-a epuizat
+  // între timp, regulile refuză tot și nu rămâne o comandă cu reducere peste limită.
+  const batch = writeBatch(db);
+  batch.set(docRef, {
     userId: data.userId || null,
     customerName: data.customerName || '',
     customerPhone: data.customerPhone || '',
@@ -40,6 +42,7 @@ export async function createOrder(data) {
     promotionCode: data.promotionCode || '',
     promotionTitle: data.promotionTitle || '',
     promotionKind: data.promotionKind || '',
+    promotionQuantity: typeof data.promotionQuantity === 'number' ? data.promotionQuantity : 0,
     pickupCode,
     verificationToken,
     qrPayload,
@@ -59,13 +62,21 @@ export async function createOrder(data) {
     updatedAt: serverTimestamp(),
   });
   if (data.promotionId) {
-    try {
-      await updateDoc(doc(db, COLLECTIONS.PROMOTIONS, data.promotionId), {
-        usedCount: increment(1),
-      });
-    } catch (error) {
-      console.warn('Promotion usage could not be recorded:', error);
+    const promotionUpdate = { usedCount: increment(1) };
+    if (data.promotionKind === 'last_hour' && Number(data.promotionQuantity) > 0) {
+      promotionUpdate.remainingQuantity = increment(-Number(data.promotionQuantity));
     }
+    batch.update(doc(db, COLLECTIONS.PROMOTIONS, data.promotionId), promotionUpdate);
+  }
+  try {
+    await batch.commit();
+  } catch (error) {
+    if (data.promotionId && error?.code === 'permission-denied') {
+      const exhausted = new Error('Promoția s-a epuizat.');
+      exhausted.code = 'promotion-unavailable';
+      throw exhausted;
+    }
+    throw error;
   }
   return { id: docRef.id, pickupCode, qrPayload };
 }

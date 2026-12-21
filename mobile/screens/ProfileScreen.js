@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import StaffPortalScreen from './StaffPortalScreen';
+import { MyOrdersList } from '../components/MyOrders';
 
 export default function ProfileScreen() {
   const { 
@@ -141,6 +142,12 @@ export default function ProfileScreen() {
           </View>
         ) : (
           <>
+            {/* COMENZILE MELE: status, cod și QR de ridicare (live) */}
+            <Text style={styles.sectionTitle}>Comenzile mele</Text>
+            <View style={{ marginBottom: 18 }}>
+              <MyOrdersList colors={colors} />
+            </View>
+
             {/* DIGITAL WALLET CARD */}
             <Text style={styles.sectionTitle}>{t('walletTitle')}</Text>
             <View style={styles.walletCard}>

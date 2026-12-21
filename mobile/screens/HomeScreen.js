@@ -24,6 +24,8 @@ import {
   getCampaignPickupOptions, formatPickupDate, formatShortDate, campaignTheme
 } from '../services/seasonalCampaign';
 import { ChristmasBanner, GoldenTicketBadge, CampaignPickupPicker } from '../components/SeasonalCampaign';
+import { ActiveOrders } from '../components/MyOrders';
+import { getPickupSlots, isLocationOpenNow } from '../services/pickupSlots';
 
 const FALLBACK_LOCATIONS = ['Târgu Mureș', 'Câmpia Turzii'];
 
@@ -66,6 +68,7 @@ export default function HomeScreen({ route }) {
   const [toastProduct, setToastProduct] = useState(null);
   const toastAnim = useRef(new Animated.Value(-100)).current;
   const toastTimeoutRef = useRef(null);
+  const listRef = useRef(null);
 
   // Bottom Sheet & Backdrop animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -78,7 +81,7 @@ export default function HomeScreen({ route }) {
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash_pos'); // plata online (card_stripe) se activează după integrarea cu procesatorul
   const [isProcessingOrder, setIsProcessingOrder] = useState(false);
-  const [pickupSlot, setPickupSlot] = useState('Cât mai repede (30-45 min)');
+  const [pickupSlot, setPickupSlot] = useState('');
   const [campaignPickupDate, setCampaignPickupDate] = useState(null);
   const [promoCode, setPromoCode] = useState('');
   const [selectedPromotion, setSelectedPromotion] = useState(null);
@@ -125,6 +128,25 @@ export default function HomeScreen({ route }) {
     () => (locations || []).find(l => l.name === pickupLocation),
     [locations, pickupLocation]
   );
+
+  // Orele de ridicare vin din programul locației (webadmin → Locații → Program):
+  // nu mai oferim „cât mai repede” când cofetăria e închisă.
+  const [slotClock, setSlotClock] = useState(() => Date.now());
+  useEffect(() => {
+    if (!cartVisible) return undefined;
+    setSlotClock(Date.now());
+    const timer = setInterval(() => setSlotClock(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, [cartVisible]);
+  const pickupSlots = useMemo(
+    () => getPickupSlots(selectedLocationObj?.schedule, new Date(slotClock)),
+    [selectedLocationObj?.schedule, slotClock]
+  );
+  const locationOpenNow = isLocationOpenNow(selectedLocationObj?.schedule, new Date(slotClock));
+  useEffect(() => {
+    if (pickupSlots.length && !pickupSlots.includes(pickupSlot)) setPickupSlot(pickupSlots[0]);
+  }, [pickupSlots, pickupSlot]);
+
 
   const filteredProducts = selectedCategory === 'all'
     ? products
@@ -326,7 +348,16 @@ export default function HomeScreen({ route }) {
 
     try {
       const result = await placeOrder(finalTotal, orderMetadata);
-      if (result) {
+      if (result?.promotionUnavailable) {
+        // Coșul rămâne. Scoatem codul ales (copie veche a promoției); promoțiile automate
+        // sunt citite live, deci totalul afișat devine cel fără reducere.
+        setSelectedPromotion(null);
+        setPromoMessage('');
+        Alert.alert(
+          'Reducerea s-a epuizat',
+          `Altcineva a prins ultimele ${effectivePromotion.promotion?.promotionKind === 'last_hour' ? 'bucăți' : 'locuri'} cu reducere chiar acum. Comanda nu a fost trimisă — verifică totalul actualizat și trimite din nou.`
+        );
+      } else if (result) {
         clearCart();
         closeCart();
         setOrderConfirmation({
@@ -366,8 +397,8 @@ export default function HomeScreen({ route }) {
           </View>
           <View style={styles.quickOrderCopy}>
             <Text style={styles.quickOrderEyebrow}>COMANDĂ RAPIDĂ</Text>
-            <Text style={styles.quickOrderTitle}>Alegi, plătești, ridici.</Text>
-            <Text style={styles.quickOrderText}>Produsele sunt pregătite înainte să ajungi. Fără stat la coadă.</Text>
+            <Text style={styles.quickOrderTitle}>Alegi, comanzi, ridici.</Text>
+            <Text style={styles.quickOrderText}>Produsele sunt pregătite înainte să ajungi. Plătești la ridicare, fără stat la coadă.</Text>
           </View>
           <View style={styles.quickOrderTime}>
             <Ionicons name="time-outline" size={15} color={colors.gold} />
@@ -408,14 +439,19 @@ export default function HomeScreen({ route }) {
 
       {/* Product List */}
       <FlatList
+        ref={listRef}
         key={quickMode ? 'quick-grid' : 'catalog-list'}
         data={filteredProducts}
         ListHeaderComponent={(
-          <ChristmasBanner
-            inList
-            campaign={seasonalCampaign}
-            onPress={() => seasonalCampaign?.categoryId && setSelectedCategory(seasonalCampaign.categoryId)}
-          />
+          <>
+            {/* Comanda în curs (cod + QR) — aici duce și push-ul „Comanda ta e gata”. */}
+            <ActiveOrders inList colors={colors} />
+            <ChristmasBanner
+              inList
+              campaign={seasonalCampaign}
+              onPress={() => seasonalCampaign?.categoryId && setSelectedCategory(seasonalCampaign.categoryId)}
+            />
+          </>
         )}
         numColumns={quickMode ? 2 : 1}
         columnWrapperStyle={quickMode ? styles.quickColumn : undefined}
@@ -723,7 +759,7 @@ export default function HomeScreen({ route }) {
                     ) : (<>
                     <Text style={[styles.subConfigLabel, { marginTop: 8 }]}>Când dorești să ridici?</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickupSlotsRow}>
-                      {['Cât mai repede (30-45 min)', 'În 60 minute', 'În 90 minute'].map(slot => (
+                      {pickupSlots.map(slot => (
                         <TouchableOpacity
                           key={slot}
                           style={[styles.slotChip, pickupSlot === slot && styles.slotChipActive]}
@@ -733,6 +769,12 @@ export default function HomeScreen({ route }) {
                         </TouchableOpacity>
                       ))}
                     </ScrollView>
+                    {!locationOpenNow && pickupSlots.length ? (
+                      <Text style={styles.slotClosedNote}>
+                        Locația e închisă acum. Prima ridicare posibilă: {pickupSlots[0].replace(' (cât mai repede)', '')}.
+                        {selectedLocationObj?.schedule ? ` Program: ${selectedLocationObj.schedule}.` : ''}
+                      </Text>
+                    ) : null}
                     </>)}
                     <View style={styles.skipQueueNotice}>
                       <Ionicons name="flash" size={16} color="#8a5d00" />
@@ -1020,7 +1062,14 @@ export default function HomeScreen({ route }) {
               </View>
             </View>
 
-            <TouchableOpacity style={styles.confirmationButton} onPress={() => setOrderConfirmation(null)}>
+            <TouchableOpacity
+              style={styles.confirmationButton}
+              onPress={() => {
+                setOrderConfirmation(null);
+                // Urcăm în capul listei, unde apare „Comanda ta în curs” cu codul.
+                listRef.current?.scrollToOffset?.({ offset: 0, animated: true });
+              }}
+            >
               <Text style={styles.confirmationButtonText}>Am salvat codul</Text>
             </TouchableOpacity>
           </View>
@@ -1839,8 +1888,14 @@ const getStyles = (colors) => StyleSheet.create({
   },
   slotChipText: {
     color: colors.textMuted,
-    fontSize: 11,
+    fontSize: 13,
     fontWeight: '600'
+  },
+  slotClosedNote: {
+    color: colors.textMuted,
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginTop: 8
   },
   slotChipTextActive: {
     color: colors.gold

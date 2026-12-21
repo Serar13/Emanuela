@@ -1073,6 +1073,7 @@ export const AppProvider = ({ children }) => {
         total: amount,
         status: 'pending'
       });
+      if (orderId?.promotionUnavailable) return { promotionUnavailable: true };
       if (!orderId) return false;
       return {
         id: orderId,

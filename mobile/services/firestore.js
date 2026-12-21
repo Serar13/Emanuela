@@ -8,7 +8,8 @@ import {
   doc,
   updateDoc,
   increment,
-  serverTimestamp
+  serverTimestamp,
+  writeBatch
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { COLLECTIONS } from './collections';
@@ -103,26 +104,33 @@ export const getUserReservations = async (uid) => {
   return rows.filter((r) => r.userId === uid);
 };
 
+// Comanda și consumul promoției se scriu ÎMPREUNĂ (un singur batch atomic). Regulile
+// Firestore opresc contorul la maxUses / stocul „ultima oră” la 0; dacă promoția s-a
+// epuizat între timp, tot batch-ul e refuzat, deci nu rămâne o comandă cu reducere
+// peste limită. În cazul ăsta întoarce { promotionUnavailable: true }.
 export const createOrder = async (data) => {
+  const orderRef = doc(collection(db, COLLECTIONS.ORDERS));
   try {
-    const ref = await addDoc(collection(db, COLLECTIONS.ORDERS), {
+    const batch = writeBatch(db);
+    batch.set(orderRef, {
       ...data,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
     if (data.promotionId) {
-      try {
-        const promotionUpdate = { usedCount: increment(1) };
-        if (data.promotionKind === 'last_hour' && Number(data.promotionQuantity) > 0) {
-          promotionUpdate.remainingQuantity = increment(-Number(data.promotionQuantity));
-        }
-        await updateDoc(doc(db, COLLECTIONS.PROMOTIONS, data.promotionId), promotionUpdate);
-      } catch (promotionError) {
-        console.warn('[firestore] promotion usage update failed:', promotionError);
+      const promotionUpdate = { usedCount: increment(1) };
+      if (data.promotionKind === 'last_hour' && Number(data.promotionQuantity) > 0) {
+        promotionUpdate.remainingQuantity = increment(-Number(data.promotionQuantity));
       }
+      batch.update(doc(db, COLLECTIONS.PROMOTIONS, data.promotionId), promotionUpdate);
     }
-    return ref.id;
+    await batch.commit();
+    return orderRef.id;
   } catch (err) {
+    if (data.promotionId && err?.code === 'permission-denied') {
+      console.warn('[firestore] promotion no longer available:', data.promotionId);
+      return { promotionUnavailable: true };
+    }
     console.error('[firestore] createOrder failed:', err);
     return null;
   }

@@ -1,3 +1,5 @@
+export const LAST_HOUR_MAX_PER_ORDER = 20;
+
 const toDate = (value) => {
   if (!value) return null;
   if (typeof value.toDate === 'function') return value.toDate();
@@ -53,13 +55,15 @@ export function evaluatePromotion(promotion, { items = [], subtotal = 0, now = n
   let discountedQuantity = eligibleItems.reduce((sum, item) => sum + item.quantity, 0);
   let eligible = eligibleItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   if (promotion.promotionKind === 'last_hour') {
-    let remaining = Number(promotion.remainingQuantity) || 0;
+    // Cel mult 20 de bucăți cu reducere pe comandă (aceeași limită ca în firestore.rules).
+    const available = Math.min(Number(promotion.remainingQuantity) || 0, LAST_HOUR_MAX_PER_ORDER);
+    let remaining = available;
     eligible = eligibleItems.reduce((sum, item) => {
       const quantity = Math.min(item.quantity, remaining);
       remaining -= quantity;
       return sum + item.price * quantity;
     }, 0);
-    discountedQuantity = Math.min(discountedQuantity, Number(promotion.remainingQuantity) || 0);
+    discountedQuantity = Math.min(discountedQuantity, available);
   }
   if (!eligible) return { valid: false, reason: 'Produsele din coș nu sunt eligibile.' };
   let discount = promotion.discountType === 'fixed'

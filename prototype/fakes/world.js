@@ -178,7 +178,7 @@ function seed() {
   });
   order('EM-1038', {
     ago: 10 * min, userId: 'demo-other4', customerName: 'Ana Kovacs', customerPhone: '0700 000 204',
-    status: 'ready', pickupCode: '482913', verificationToken: 'demo-token-ana', pickupAt: 'În 60 minute', fulfillmentType: 'pickup', locationId: 'targu-mures-unirii',
+    status: 'ready', pickupCode: '482913', verificationToken: 'demo-token-ana', pickupAt: 'Azi, 10:30', fulfillmentType: 'pickup', locationId: 'targu-mures-unirii',
     locationName: 'Emanuela - Cartierul Unirii',
     items: [{ productId: 'tort-choco-vanilla', name: 'Tort Choco Vanilla', price: 127.5, quantity: 1 }], total: 127.5,
   });

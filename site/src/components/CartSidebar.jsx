@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { createOrder } from '../services/submissions';
+import { pickupTimeProblem } from '../services/pickupHours';
 import { getActivePromotions, subscribeOrderSettings } from '../services/catalog';
 import { evaluatePromotion, findBestPromotion } from '../services/promotionEngine';
 import { DEFAULT_ORDER_SETTINGS, getDeliveryAvailability } from '../services/deliveryAvailability';
@@ -211,6 +212,14 @@ export default function CartSidebar() {
       setSubmitError('Te rugăm să alegi data și ora ridicării.');
       return;
     }
+    // Ora aleasă trebuie să fie în programul locației (și cu timp de pregătire).
+    if (deliveryType === 'pickup') {
+      const problem = pickupTimeProblem(selectedPickupLocation?.schedule, pickupAt);
+      if (problem) {
+        setSubmitError(problem);
+        return;
+      }
+    }
 
     setSubmitting(true);
 
@@ -256,6 +265,7 @@ export default function CartSidebar() {
         promotionCode: effectivePromotion.valid ? (effectivePromotion.promotion.code || '') : '',
         promotionTitle: effectivePromotion.valid ? effectivePromotion.promotion.title : '',
         promotionKind: effectivePromotion.valid ? effectivePromotion.promotion.promotionKind : '',
+        promotionQuantity: effectivePromotion.valid ? (effectivePromotion.discountedQuantity || 0) : 0,
         total: grandTotal,
         notes: formData.notes.trim(),
       };
@@ -274,7 +284,16 @@ export default function CartSidebar() {
       clearCart();
     } catch (err) {
       console.error('createOrder failed:', err);
-      setSubmitError(t('formSubmitError') || 'Nu am putut trimite comanda. Te rugăm să reîncerci.');
+      if (err?.code === 'promotion-unavailable') {
+        // Recitim promoțiile (contorul/stocul s-a schimbat) și scoatem codul ales,
+        // ca totalul afișat să fie cel fără reducere și reîncercarea să meargă.
+        setSelectedPromotion(null);
+        setPromoMessage('');
+        getActivePromotions().then(setPromotions).catch(() => setPromotions([]));
+        setSubmitError('Reducerea s-a epuizat chiar acum (altcineva a prins ultimele locuri/bucăți). Comanda nu a fost trimisă — verifică totalul actualizat și trimite din nou.');
+      } else {
+        setSubmitError(t('formSubmitError') || 'Nu am putut trimite comanda. Te rugăm să reîncerci.');
+      }
     } finally {
       setSubmitting(false);
     }

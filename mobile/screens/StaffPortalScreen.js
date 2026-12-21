@@ -8,7 +8,8 @@ import {
   FlatList,
   ActivityIndicator,
   Alert,
-  TextInput
+  TextInput,
+  Modal
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -42,6 +43,10 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
   const [operatingMode, setOperatingMode] = useState(userRole === 'admin' ? 'admin' : userRole);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [manualCode, setManualCode] = useState('');
+  // Predare din listă: comanda nu se mai închide dintr-o atingere; se cere codul clientului.
+  const [handoffOrder, setHandoffOrder] = useState(null);
+  const [handoffCode, setHandoffCode] = useState('');
+  const [handoffError, setHandoffError] = useState('');
   const [verifiedOrder, setVerifiedOrder] = useState(null);
   const [scannedMember, setScannedMember] = useState(null);
   const [memberStampsToAdd, setMemberStampsToAdd] = useState(1);
@@ -103,6 +108,45 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
           style: 'destructive',
           onPress: () => handleStatusChange(orderId, 'cancelled')
         }
+      ]
+    );
+  };
+
+  const openHandoff = (order) => {
+    setHandoffOrder(order);
+    setHandoffCode('');
+    setHandoffError('');
+  };
+  const closeHandoff = () => setHandoffOrder(null);
+  const confirmHandoffWithCode = async () => {
+    if (!handoffOrder) return;
+    if (handoffCode.replace(/\D/g, '') !== String(handoffOrder.pickupCode || '')) {
+      setHandoffError('Codul nu se potrivește cu această comandă. Cere-i clientului să-l citească din aplicație sau scanează QR-ul.');
+      return;
+    }
+    const id = handoffOrder.id;
+    setHandoffOrder(null);
+    await handleStatusChange(id, 'completed');
+  };
+  const handoffWithoutCode = () => {
+    if (!handoffOrder) return;
+    const o = handoffOrder;
+    Alert.alert(
+      'Predai fără cod?',
+      `Verifică identitatea clientului:\n${o.customerName || 'Client'}${o.customerPhone ? ` · ${o.customerPhone}` : ''}\n\nPredai comanda doar dacă numele și telefonul se potrivesc.`,
+      [
+        { text: 'Nu', style: 'cancel' },
+        { text: 'Da, se potrivesc', onPress: async () => { setHandoffOrder(null); await handleStatusChange(o.id, 'completed'); } }
+      ]
+    );
+  };
+  const confirmDelivered = (order) => {
+    Alert.alert(
+      'Comanda a fost livrată?',
+      `${order.customerName || 'Client'} · ${Number(order.total || 0).toFixed(2)} RON${order.paymentStatus === 'pending_on_delivery' ? '\nPlata se încasează la ușă (numerar sau card).' : ''}`,
+      [
+        { text: 'Nu încă', style: 'cancel' },
+        { text: 'Da, livrată', onPress: () => handleStatusChange(order.id, 'completed') }
       ]
     );
   };
@@ -699,10 +743,10 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
                           {(item.status === 'ready' || item.status === 'in_delivery') && (
                             <TouchableOpacity
                               style={[styles.actionBtn, styles.actionBtnComplete]}
-                              onPress={() => handleStatusChange(item.id, 'completed')}
+                              onPress={() => (isDelivery ? confirmDelivered(item) : openHandoff(item))}
                             >
-                              <Ionicons name="checkmark-circle" size={16} color="#fff" />
-                              <Text style={styles.actionBtnText}>Finalizează Comanda</Text>
+                              <Ionicons name={isDelivery ? 'checkmark-circle' : 'qr-code'} size={16} color="#fff" />
+                              <Text style={styles.actionBtnText}>{isDelivery ? 'Marchează livrată' : 'Predă clientului'}</Text>
                             </TouchableOpacity>
                           )}
 
@@ -1084,9 +1128,73 @@ export default function StaffPortalScreen({ onClose, onViewCustomer }) {
           );
         })}
       </View>
+
+      <Modal visible={Boolean(handoffOrder)} transparent animationType="fade" onRequestClose={closeHandoff}>
+        <View style={handoffStyles.backdrop}>
+          <View style={[handoffStyles.sheet, { backgroundColor: colors.cardBg }]}>
+            <Text style={handoffStyles.eyebrow}>PREDARE COMANDĂ</Text>
+            <Text style={[handoffStyles.title, { color: colors.text }]}>
+              {handoffOrder?.customerName || 'Client'} · #{handoffOrder?.id?.slice(0, 8)}
+            </Text>
+            <Text style={[handoffStyles.items, { color: colors.textMuted }]}>
+              {(handoffOrder?.items || []).map((i) => `${i.quantity}× ${i.name}`).join(', ')} · {Number(handoffOrder?.total || 0).toFixed(2)} RON
+            </Text>
+            <Text style={[handoffStyles.label, { color: colors.text }]}>Cere clientului codul de ridicare (6 cifre)</Text>
+            <TextInput
+              value={handoffCode}
+              onChangeText={(v) => { setHandoffCode(v.replace(/\D/g, '').slice(0, 6)); setHandoffError(''); }}
+              keyboardType="number-pad"
+              maxLength={6}
+              placeholder="••••••"
+              placeholderTextColor={colors.textMuted}
+              style={[handoffStyles.codeInput, { color: colors.text, borderColor: handoffError ? '#ef4444' : colors.border }]}
+              accessibilityLabel="Codul de ridicare al clientului"
+            />
+            {!!handoffError && <Text style={handoffStyles.error}>{handoffError}</Text>}
+            <TouchableOpacity
+              style={[handoffStyles.primary, handoffCode.length !== 6 && { opacity: 0.45 }]}
+              disabled={handoffCode.length !== 6}
+              onPress={confirmHandoffWithCode}
+            >
+              <Ionicons name="bag-check" size={18} color="#fff" />
+              <Text style={handoffStyles.primaryText}>Verifică și predă</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={handoffStyles.secondary} onPress={() => { closeHandoff(); setActiveTab('scan'); }}>
+              <Ionicons name="scan" size={18} color="#E92D79" />
+              <Text style={handoffStyles.secondaryText}>Scanează QR-ul clientului</Text>
+            </TouchableOpacity>
+            <View style={handoffStyles.row}>
+              <TouchableOpacity style={handoffStyles.link} onPress={handoffWithoutCode}>
+                <Text style={[handoffStyles.linkText, { color: colors.textMuted }]}>Clientul nu are codul</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={handoffStyles.link} onPress={closeHandoff}>
+                <Text style={[handoffStyles.linkText, { color: colors.textMuted }]}>Renunță</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
+
+const handoffStyles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(20,10,14,0.55)', justifyContent: 'center', padding: 20 },
+  sheet: { borderRadius: 22, padding: 20 },
+  eyebrow: { color: '#E92D79', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
+  title: { fontSize: 19, fontWeight: '800', marginTop: 4 },
+  items: { fontSize: 13.5, marginTop: 4, lineHeight: 19 },
+  label: { fontSize: 14, fontWeight: '700', marginTop: 16, marginBottom: 8 },
+  codeInput: { borderWidth: 1.5, borderRadius: 14, paddingVertical: 12, fontSize: 28, fontWeight: '800', letterSpacing: 10, textAlign: 'center' },
+  error: { color: '#ef4444', fontSize: 13, marginTop: 8, lineHeight: 18 },
+  primary: { marginTop: 14, minHeight: 48, borderRadius: 999, backgroundColor: '#15803d', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  primaryText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  secondary: { marginTop: 10, minHeight: 46, borderRadius: 999, borderWidth: 1.5, borderColor: '#E92D79', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  secondaryText: { color: '#E92D79', fontSize: 15, fontWeight: '800' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
+  link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  linkText: { fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
+});
 
 const styles = StyleSheet.create({
   container: {

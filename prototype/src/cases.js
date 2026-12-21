@@ -583,12 +583,12 @@ export const cases = [
       },
       {
         title: 'Laboratorul și ora',
-        body: 'Ridicare de la Cartierul Tudor, peste o oră.',
+        body: 'Ridicare de la Cartierul Tudor. Orele vin din programul locației: nu poți alege o oră când e închis.',
         act: async (d) => {
           await openCart(d);
           await d.tap('Ridicare din locație');
           await d.tap('Cartierul Tudor');
-          await d.tap('În 60 minute');
+          await d.tap('Azi, 11:15');
         },
       },
       {
@@ -604,6 +604,16 @@ export const cases = [
           await d.expect('Am salvat codul');
         },
         hold: 3200,
+      },
+      {
+        title: 'Comanda rămâne la îndemână',
+        body: 'Sus în catalog: statusul live și codul cu QR, oricând. Și în Profil → Comenzile mele.',
+        act: async (d) => {
+          await d.tap('Am salvat codul');
+          await d.expect('Comanda ta în curs');
+          await d.expect('Primită');
+        },
+        hold: 3000,
       },
     ],
   },
@@ -804,7 +814,7 @@ export const cases = [
         body: 'O marchează gata; staff-ul o vede la „Gata”.',
         act: async (d) => {
           await d.tapWithin('Maria Ionescu', 'Gata de Ridicare / Pe Drum');
-          await d.expectWithin('Maria Ionescu', 'Finalizează Comanda');
+          await d.expectWithin('Maria Ionescu', 'Predă clientului');
         },
         hold: 2600,
       },
@@ -871,9 +881,10 @@ export const cases = [
       },
       {
         title: 'Livrat',
-        body: 'Încasează la ușă și închide comanda.',
+        body: 'Încasează la ușă și confirmă: comanda nu se închide dintr-o atingere scăpată.',
         act: async (d) => {
-          await d.tapWithin('Elena Szabo', 'Finalizează Comanda');
+          await d.tapWithin('Elena Szabo', 'Marchează livrată');
+          await d.tap('Da, livrată');
           await d.gone('Elena Szabo');
         },
         hold: 2600,
@@ -918,7 +929,7 @@ export const cases = [
         act: async (d) => {
           await d.tapWithin('Ioana Pop', 'Începe Prepararea');
           await d.tapWithin('Ioana Pop', 'Gata de Ridicare / Pe Drum');
-          await d.expectWithin('Ioana Pop', 'Finalizează Comanda');
+          await d.expectWithin('Ioana Pop', 'Predă clientului');
         },
       },
       {
