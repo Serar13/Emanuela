@@ -1,0 +1,14 @@
+{
+  "comenziFinalizate": 11596,
+  "procesateDeFunctie": 11596,
+  "tranzactii": 11596,
+  "clientiVerificati": 8510,
+  "clientiCuMaiMulteComenzi": 2268,
+  "stampMismatch": 0,
+  "pointsMismatch": 0,
+  "txMismatch": 0,
+  "tranzactiiDuble": 0,
+  "exemple": [],
+  "clientiCuPasaportComplet": 153,
+  "clientiCuA10aGratis": 0
+}

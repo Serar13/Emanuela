@@ -1,0 +1,5 @@
+*.log
+results-*.json
+!results-10000.json
+verify-*.json
+!verify-10000.json

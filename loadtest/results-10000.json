@@ -1,0 +1,753 @@
+{
+  "rulatLa": "2026-12-21T18:48:41.829Z",
+  "clienti": 10000,
+  "concurenta": 150,
+  "durataTotalaSec": 576,
+  "fazaClientiSec": 137,
+  "fazaPersonalSec": 22,
+  "cloudFunctions": {
+    "asteptareSec": 402,
+    "comenziInchise": 11596,
+    "timeline": [
+      {
+        "s": 0,
+        "done": 126
+      },
+      {
+        "s": 5,
+        "done": 258
+      },
+      {
+        "s": 10,
+        "done": 415
+      },
+      {
+        "s": 15,
+        "done": 536
+      },
+      {
+        "s": 20,
+        "done": 771
+      },
+      {
+        "s": 25,
+        "done": 970
+      },
+      {
+        "s": 30,
+        "done": 1107
+      },
+      {
+        "s": 35,
+        "done": 1303
+      },
+      {
+        "s": 40,
+        "done": 1416
+      },
+      {
+        "s": 46,
+        "done": 1632
+      },
+      {
+        "s": 51,
+        "done": 1699
+      },
+      {
+        "s": 56,
+        "done": 1884
+      },
+      {
+        "s": 61,
+        "done": 2098
+      },
+      {
+        "s": 66,
+        "done": 2301
+      },
+      {
+        "s": 71,
+        "done": 2497
+      },
+      {
+        "s": 76,
+        "done": 2629
+      },
+      {
+        "s": 81,
+        "done": 2702
+      },
+      {
+        "s": 86,
+        "done": 2771
+      },
+      {
+        "s": 91,
+        "done": 2950
+      },
+      {
+        "s": 96,
+        "done": 3082
+      },
+      {
+        "s": 101,
+        "done": 3275
+      },
+      {
+        "s": 106,
+        "done": 3478
+      },
+      {
+        "s": 111,
+        "done": 3526
+      },
+      {
+        "s": 116,
+        "done": 3711
+      },
+      {
+        "s": 121,
+        "done": 3846
+      },
+      {
+        "s": 126,
+        "done": 3916
+      },
+      {
+        "s": 132,
+        "done": 3974
+      },
+      {
+        "s": 137,
+        "done": 4119
+      },
+      {
+        "s": 142,
+        "done": 4300
+      },
+      {
+        "s": 147,
+        "done": 4464
+      },
+      {
+        "s": 152,
+        "done": 4669
+      },
+      {
+        "s": 157,
+        "done": 4741
+      },
+      {
+        "s": 162,
+        "done": 4856
+      },
+      {
+        "s": 167,
+        "done": 5010
+      },
+      {
+        "s": 172,
+        "done": 5182
+      },
+      {
+        "s": 177,
+        "done": 5266
+      },
+      {
+        "s": 183,
+        "done": 5369
+      },
+      {
+        "s": 188,
+        "done": 5430
+      },
+      {
+        "s": 193,
+        "done": 5648
+      },
+      {
+        "s": 198,
+        "done": 5798
+      },
+      {
+        "s": 203,
+        "done": 5901
+      },
+      {
+        "s": 208,
+        "done": 6121
+      },
+      {
+        "s": 213,
+        "done": 6330
+      },
+      {
+        "s": 218,
+        "done": 6404
+      },
+      {
+        "s": 223,
+        "done": 6499
+      },
+      {
+        "s": 228,
+        "done": 6674
+      },
+      {
+        "s": 234,
+        "done": 6840
+      },
+      {
+        "s": 239,
+        "done": 6973
+      },
+      {
+        "s": 244,
+        "done": 7104
+      },
+      {
+        "s": 249,
+        "done": 7151
+      },
+      {
+        "s": 254,
+        "done": 7261
+      },
+      {
+        "s": 259,
+        "done": 7387
+      },
+      {
+        "s": 264,
+        "done": 7436
+      },
+      {
+        "s": 269,
+        "done": 7650
+      },
+      {
+        "s": 274,
+        "done": 7753
+      },
+      {
+        "s": 279,
+        "done": 7838
+      },
+      {
+        "s": 285,
+        "done": 7912
+      },
+      {
+        "s": 290,
+        "done": 8109
+      },
+      {
+        "s": 295,
+        "done": 8232
+      },
+      {
+        "s": 300,
+        "done": 8425
+      },
+      {
+        "s": 305,
+        "done": 8604
+      },
+      {
+        "s": 310,
+        "done": 8761
+      },
+      {
+        "s": 315,
+        "done": 8951
+      },
+      {
+        "s": 320,
+        "done": 9059
+      },
+      {
+        "s": 325,
+        "done": 9179
+      },
+      {
+        "s": 331,
+        "done": 9359
+      },
+      {
+        "s": 336,
+        "done": 9480
+      },
+      {
+        "s": 341,
+        "done": 9620
+      },
+      {
+        "s": 346,
+        "done": 9812
+      },
+      {
+        "s": 351,
+        "done": 9908
+      },
+      {
+        "s": 356,
+        "done": 10083
+      },
+      {
+        "s": 361,
+        "done": 10299
+      },
+      {
+        "s": 366,
+        "done": 10367
+      },
+      {
+        "s": 371,
+        "done": 10575
+      },
+      {
+        "s": 377,
+        "done": 10772
+      },
+      {
+        "s": 382,
+        "done": 10966
+      },
+      {
+        "s": 387,
+        "done": 11160
+      },
+      {
+        "s": 392,
+        "done": 11258
+      },
+      {
+        "s": 397,
+        "done": 11339
+      },
+      {
+        "s": 402,
+        "done": 11596
+      }
+    ]
+  },
+  "clientiPeZona": {
+    "emanuela-experience": 1830,
+    "targu-mures-tudor": 2001,
+    "cluj-marasti": 1799,
+    "targu-mures-unirii": 2576,
+    "delivery-only": 810,
+    "campia-turzii": 984
+  },
+  "comenziPeLocatie": {
+    "cluj-marasti": {
+      "comenzi": 2082,
+      "ridicare": 1455,
+      "livrare": 627,
+      "campanie": 500,
+      "valoare": 474938
+    },
+    "emanuela-experience": {
+      "comenzi": 2125,
+      "ridicare": 1516,
+      "livrare": 609,
+      "campanie": 546,
+      "valoare": 504730
+    },
+    "targu-mures-unirii": {
+      "comenzi": 3504,
+      "ridicare": 2074,
+      "livrare": 1430,
+      "campanie": 872,
+      "valoare": 824205
+    },
+    "targu-mures-tudor": {
+      "comenzi": 2718,
+      "ridicare": 1613,
+      "livrare": 1105,
+      "campanie": 657,
+      "valoare": 657985
+    },
+    "campia-turzii": {
+      "comenzi": 1167,
+      "ridicare": 793,
+      "livrare": 374,
+      "campanie": 303,
+      "valoare": 281835
+    }
+  },
+  "operatii": {
+    "auth.signUp": {
+      "n": 10018,
+      "ok": 10018,
+      "fail": 0,
+      "p50ms": 40,
+      "p95ms": 188,
+      "p99ms": 374
+    },
+    "user.createProfile": {
+      "n": 10000,
+      "ok": 10000,
+      "fail": 0,
+      "p50ms": 227,
+      "p95ms": 611,
+      "p99ms": 831
+    },
+    "read.products": {
+      "n": 10000,
+      "ok": 10000,
+      "fail": 0,
+      "p50ms": 365,
+      "p95ms": 722,
+      "p99ms": 931
+    },
+    "read.seasonalCampaign": {
+      "n": 10000,
+      "ok": 10000,
+      "fail": 0,
+      "p50ms": 182,
+      "p95ms": 462,
+      "p99ms": 637
+    },
+    "order.create.normal": {
+      "n": 7433,
+      "ok": 7433,
+      "fail": 0,
+      "p50ms": 221,
+      "p95ms": 615,
+      "p99ms": 867
+    },
+    "read.promotions": {
+      "n": 4923,
+      "ok": 4923,
+      "fail": 0,
+      "p50ms": 235,
+      "p95ms": 542,
+      "p99ms": 717
+    },
+    "read.locations": {
+      "n": 5147,
+      "ok": 5147,
+      "fail": 0,
+      "p50ms": 254,
+      "p95ms": 575,
+      "p99ms": 726
+    },
+    "read.myOrders": {
+      "n": 8517,
+      "ok": 8517,
+      "fail": 0,
+      "p50ms": 409,
+      "p95ms": 971,
+      "p99ms": 1276
+    },
+    "order.create.campaign": {
+      "n": 2878,
+      "ok": 2878,
+      "fail": 0,
+      "p50ms": 217,
+      "p95ms": 605,
+      "p99ms": 837
+    },
+    "order.create.limited": {
+      "n": 302,
+      "ok": 300,
+      "fail": 2,
+      "p50ms": 220,
+      "p95ms": 616,
+      "p99ms": 877
+    },
+    "user.updateOwnProfile": {
+      "n": 1981,
+      "ok": 1981,
+      "fail": 0,
+      "p50ms": 224,
+      "p95ms": 661,
+      "p99ms": 921
+    },
+    "order.create.last_hour": {
+      "n": 75,
+      "ok": 75,
+      "fail": 0,
+      "p50ms": 159,
+      "p95ms": 381,
+      "p99ms": 562
+    },
+    "order.create.corporate": {
+      "n": 932,
+      "ok": 910,
+      "fail": 22,
+      "p50ms": 361,
+      "p95ms": 1622,
+      "p99ms": 2509
+    },
+    "offerRequest.candyBar": {
+      "n": 293,
+      "ok": 293,
+      "fail": 0,
+      "p50ms": 204,
+      "p95ms": 596,
+      "p99ms": 975
+    },
+    "order.promoEpuizata.ultima-ora-savarine": {
+      "n": 381,
+      "ok": 381,
+      "fail": 0,
+      "p50ms": 274,
+      "p95ms": 880,
+      "p99ms": 1948
+    },
+    "order.promoEpuizata.primii-300": {
+      "n": 282,
+      "ok": 282,
+      "fail": 0,
+      "p50ms": 373,
+      "p95ms": 1618,
+      "p99ms": 2310
+    },
+    "staff.status.preparing": {
+      "n": 11596,
+      "ok": 11596,
+      "fail": 0,
+      "p50ms": 78,
+      "p95ms": 245,
+      "p99ms": 436
+    },
+    "staff.status.ready": {
+      "n": 11596,
+      "ok": 11596,
+      "fail": 0,
+      "p50ms": 77,
+      "p95ms": 247,
+      "p99ms": 437
+    },
+    "staff.status.completed": {
+      "n": 7451,
+      "ok": 7451,
+      "fail": 0,
+      "p50ms": 77,
+      "p95ms": 260,
+      "p99ms": 476
+    },
+    "staff.status.delivered": {
+      "n": 4145,
+      "ok": 4145,
+      "fail": 0,
+      "p50ms": 80,
+      "p95ms": 274,
+      "p99ms": 541
+    }
+  },
+  "erori": {
+    "order.create.corporate: ABORTED": 22,
+    "order.create.limited: ABORTED": 2
+  },
+  "probeSecuritate": {
+    "trecute": 27,
+    "total": 27,
+    "detalii": [
+      {
+        "name": "client își dă singur rolul admin",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client își pune singur ștampile",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client își pune sold/balance",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "cont nou creat direct cu rol staff",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "cont nou creat cu 1000 lei sold",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client citește profilul altui client",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client citește comanda altui client",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client listează toate comenzile",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client își marchează comanda „completed”",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "comandă creată ca „plătită”",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "comandă creată direct „ready”",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "comandă pe numele altui client",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "comandă cu total negativ",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "comandă fără cont (anonim)",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client modifică prețul unui produs",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client oprește campania de sezon",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client folosește promo de 5 ori dintr-un foc",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client citește cererile de ofertă",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client înregistrează un Golden Ticket",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client citește tranzacțiile de fidelitate ale altuia",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "client trimite push tuturor",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "casierul își dă rol de admin",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "casierul pune sold unui client",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "casierul șterge o comandă",
+        "pass": true,
+        "status": 403,
+        "detail": ""
+      },
+      {
+        "name": "casierul citește profilul clientului (scanare QR)",
+        "pass": true,
+        "status": 200,
+        "detail": ""
+      },
+      {
+        "name": "casierul înregistrează un Golden Ticket",
+        "pass": true,
+        "status": 200,
+        "detail": ""
+      },
+      {
+        "name": "adminul citește cererile de ofertă",
+        "pass": true,
+        "status": 200,
+        "detail": ""
+      }
+    ]
+  },
+  "fereastraCampanieePeServer": "NU — o comandă de Crăciun trimisă direct după închidere e acceptată (doar aplicația/site-ul o blochează)",
+  "totalVerificatPeServer": "NU — o comandă de 1 leu pentru un coș de sute de lei e acceptată; personalul trebuie să verifice totalul",
+  "fidelitate": {
+    "customersChecked": 8510,
+    "stampMismatch": 0,
+    "pointsMismatch": 0,
+    "txMismatch": 0,
+    "unprocessedOrders": 0,
+    "duplicateTx": 0,
+    "examples": []
+  },
+  "promotii": {
+    "partener20": {
+      "comenziCuPromo": 910,
+      "usedCount": 910,
+      "refuzateCaEpuizate": 0,
+      "depasire": 0
+    },
+    "primii-300": {
+      "comenziCuPromo": 300,
+      "usedCount": 300,
+      "refuzateCaEpuizate": 282,
+      "depasire": 0,
+      "maxUses": 300
+    },
+    "ultima-ora-savarine": {
+      "comenziCuPromo": 75,
+      "usedCount": 75,
+      "refuzateCaEpuizate": 381,
+      "depasire": 0,
+      "stocInitial": 150,
+      "stocRamas": 0,
+      "bucatiVanduteCuReducere": 150
+    }
+  },
+  "documente": {
+    "users": 10017,
+    "orders": 11598,
+    "loyaltyTransactions": 11596
+  }
+}
