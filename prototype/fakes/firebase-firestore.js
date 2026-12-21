@@ -140,6 +140,9 @@ export function onSnapshot(target, onNext, onError) {
   return () => subs.delete(sub);
 }
 
+// Lumea a fost schimbată de alt ecran (vezi #viu=1 în world.js): toți ascultătorii primesc datele noi.
+demoWorld.onExternal = () => subs.forEach((s) => s.emit());
+
 const notify = (path) => {
   if (demoWorld.persist) demoWorld.persist();
   const parent = path.split('/').slice(0, -1).join('/');

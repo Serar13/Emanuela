@@ -230,3 +230,19 @@ button { font: inherit; color: inherit; }
 .browser-wrap.fluid .browser iframe { width: 100%; }
 .browser-wrap.fluid .browser-bar .url { max-width: none; font-size: 11px; padding: 5px 10px; }
 .browser-wrap.fluid .browser-bar .demo-tag { display: none; }
+
+/* ---------- #film=<caz>: scena curățată pentru video-ul de prezentare (1920×1080) ---------- */
+.film .panel { width: 680px; }
+.film .panel-head p, .film .link-back, .film .controls, .film .settings, .film .fineprint, .film .hint,
+.film .device-tabs, .film .device-hint, .film .caption, .film .verify { display: none !important; }
+.film .panel-head { padding: 30px 44px 26px; }
+.film .panel-head .logo { height: 40px; margin-bottom: 12px; }
+.film .panel-head h1 { font-size: 26px; margin: 0; opacity: .95; }
+.film .panel-body { padding: 40px 44px; overflow: hidden; }
+.film .case-title { font-size: 42px; line-height: 1.15; }
+.film .case-title + .muted { font-size: 22px; line-height: 1.4; margin: 12px 0 30px; }
+.film .step { padding: 18px 22px; margin-bottom: 14px; border-radius: 18px; gap: 16px; }
+.film .step-n { width: 36px; height: 36px; font-size: 17px; }
+.film .step-title { font-size: 23px; }
+.film .step-body { font-size: 20px; line-height: 1.45; }
+.film .finger { transform-origin: center; }

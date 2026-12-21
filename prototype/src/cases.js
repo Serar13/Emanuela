@@ -866,6 +866,46 @@ export const cases = [
 
   // ------------------------------------------------------------ Curier
   {
+    id: 'predare-lista',
+    role: 'staff',
+    title: 'Predare din listă, doar cu codul',
+    who: 'Staff: tortul Anei e gata; comanda nu se închide fără codul ei.',
+    icon: 'store',
+    steps: [
+      {
+        title: 'Comanda e gata',
+        body: 'În lista de comenzi, la Ana Kovacs: butonul „Predă clientului”.',
+        act: async (d) => {
+          await d.expectWithin('Ana Kovacs', 'Predă clientului');
+          await d.tapWithin('Ana Kovacs', 'Predă clientului', { settle: 900 });
+          await d.expect('Cere clientului codul de ridicare (6 cifre)');
+        },
+        hold: 2600,
+      },
+      {
+        title: 'Un cod greșit nu trece',
+        body: 'Casiera scrie ce aude; dacă nu se potrivește, comanda rămâne deschisă.',
+        act: async (d) => {
+          await d.type('••••••', '111111');
+          await d.tap('Verifică și predă', { settle: 700 });
+          await d.expect('Codul nu se potrivește cu această comandă. Cere-i clientului să-l citească din aplicație sau scanează QR-ul.');
+        },
+        hold: 3000,
+      },
+      {
+        title: 'Codul corect: predată',
+        body: 'Ana citește 482913 din aplicație; comanda se închide, iar ștampila vine automat.',
+        act: async (d) => {
+          await d.type('••••••', '482913');
+          await d.tap('Verifică și predă', { settle: 1200 });
+          await d.gone('Cere clientului codul de ridicare (6 cifre)');
+          await d.expectWithin('Ana Kovacs', 'Finalizată');
+        },
+        hold: 2800,
+      },
+    ],
+  },
+  {
     id: 'livrare',
     role: 'delivery',
     title: 'Livrează o comandă',

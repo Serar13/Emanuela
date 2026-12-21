@@ -231,3 +231,16 @@ if (params.lume === 'pastreaza') {
 }
 if (!restored) seed();
 demoWorld.persist();
+
+// #viu=1 (scenele video cu mai multe ecrane în aceeași pagină): când alt ecran scrie
+// în lumea comună, o recitim și anunțăm ascultătorii, ca totul să se actualizeze live.
+if (params.viu === '1' && typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY || !e.newValue) return;
+    try {
+      demoWorld.docs.clear();
+      dec(JSON.parse(e.newValue)).forEach(([k, v]) => demoWorld.docs.set(k, v));
+      if (demoWorld.onExternal) demoWorld.onExternal();
+    } catch (err) { /* ignorăm */ }
+  });
+}

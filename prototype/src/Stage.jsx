@@ -10,6 +10,7 @@ const PHONE_W = 390;
 const PHONE_H = 844;
 
 const readHash = () => window.location.hash.replace(/^#/, '');
+const filmMode = readHash().startsWith('film=');
 
 // Adresa aplicației din telefon: rolul, tema și dacă lumea se păstrează.
 // Ceasul telefonului e fixat: regulile pe oră (livrare până la 12:00) și pe
@@ -64,7 +65,10 @@ function useFit(ref) {
     if (!el) return undefined;
     const fit = () => {
       const r = el.getBoundingClientRect();
-      const s = Math.min((r.height - 168) / (PHONE_H + 54), (r.width - 32) / (PHONE_W + 28), 1);
+      const film = readHash().startsWith('film=');
+      const s = film
+        ? Math.min((r.height - 40) / (PHONE_H + 54), (r.width - 32) / (PHONE_W + 28), 1.15)
+        : Math.min((r.height - 168) / (PHONE_H + 54), (r.width - 32) / (PHONE_W + 28), 1);
       setScale(Math.max(0.42, s));
     };
     fit();
@@ -146,13 +150,15 @@ export default function Stage() {
         await d.expect(c.ready, { timeout: 15000 });
         await d.wait(600);
         setRunState('running');
+        if (filmMode) console.log('FILM RUN');
         for (i = 0; i < c.steps.length; i++) {
           const step = c.steps[i];
           const idx = i;
           setSteps((s) => s.map((x, k) => (k === idx ? { status: 'now' } : x)));
           await step.act(d, run);
           d.hideFinger();
-          await d.wait(step.hold ?? 2200, { skippable: true });
+          // În video, fiecare pas stă mai mult pe ecran, ca textul să poată fi citit.
+          await d.wait((step.hold ?? 2200) * (filmMode ? 1.7 : 1), { skippable: true });
           setSteps((s) => s.map((x, k) => (k === idx ? { status: 'done' } : x)));
         }
         d.hideFinger();
@@ -238,6 +244,26 @@ export default function Stage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, campaign]);
 
+  // #film=<caz>: un singur caz, în ritm normal, pe scena curățată pentru filmare
+  // (video-ul de prezentare). Scrie în consolă FILM START / FILM DONE / FILM FAIL.
+  useEffect(() => {
+    const h = readHash();
+    if (!h.startsWith('film=')) return;
+    const c = cases.find((x) => x.id === h.slice(5).split('&')[0]);
+    if (!c) { console.log('FILM FAIL caz necunoscut'); return; }
+    (async () => {
+      setRoleId(c.role);
+      setCaseId(c.id);
+      setView('case');
+      await new Promise((r) => setTimeout(r, 400));
+      console.log('FILM START');
+      const err = await play(c);
+      await new Promise((r) => setTimeout(r, 1500));
+      console.log(err ? `FILM FAIL ${err}` : 'FILM DONE');
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // #verificare: joacă toate cazurile repede și scrie în consolă VERIFY OK/FAIL.
   useEffect(() => {
     const h = readHash();
@@ -288,11 +314,11 @@ export default function Stage() {
   const running = runState === 'running' || runState === 'paused' || runState === 'loading';
 
   return (
-    <div className={`stage ${snow && activeCampaign === 'craciun' ? 'winter' : ''} ${snow && activeCampaign === 'paste' ? 'spring' : ''}`}>
+    <div className={`stage ${snow && activeCampaign === 'craciun' ? 'winter' : ''} ${snow && activeCampaign === 'paste' ? 'spring' : ''} ${readHash().startsWith('film=') ? 'film' : ''}`}>
       <aside className="panel">
         <header className="panel-head">
           <img src="/images/logo-emanuela-light.png" alt="Laborator Emanuela" className="logo" />
-          <h1>Prototip interactiv</h1>
+          <h1>{(readHash().match(/capitol=([^&]+)/) || [])[1] ? decodeURIComponent(readHash().match(/capitol=([^&]+)/)[1]) : 'Prototip interactiv'}</h1>
           <p>
             Aplicația Laborator Emanuela, cea reală, pe date de probă. Alege cine ești: te plimbi singur prin
             aplicație sau urmărești un caz, pas cu pas. Nu se trimite și nu se plătește nimic.

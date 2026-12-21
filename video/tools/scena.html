@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8" />
+<title>Scenă video · Laborator Emanuela</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Playfair+Display:wght@400;600;700&display=swap');
+:root { --ink:#241A1C; --muted:#7c6060; --rasp:#E92D79; --plum:#862875; --line:#f0e2e7; --ivory:#FFF8F2; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; font-family: 'Outfit', -apple-system, sans-serif; color: var(--ink); background: var(--ivory); }
+.stage { position: absolute; inset: 0; display: flex; }
+.area { position: relative; flex: 1; overflow: hidden;
+  background: radial-gradient(60% 50% at 50% 35%, rgba(255,255,255,.6), rgba(255,255,255,0) 70%), linear-gradient(180deg, #f3f1f6 0%, #fbf2f0 100%); }
+.winter .area { background: radial-gradient(60% 50% at 50% 35%, rgba(255,255,255,.55), rgba(255,255,255,0) 70%), linear-gradient(180deg, #e9f1f5 0%, #f6eef2 100%); }
+.spring .area { background: radial-gradient(60% 50% at 50% 35%, rgba(255,255,255,.6), rgba(255,255,255,0) 70%), linear-gradient(180deg, #f4eefb 0%, #fff6e8 100%); }
+
+/* panoul din stânga, ca pe scena prototipului în #film */
+.panel { width: 680px; flex: none; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.head { padding: 30px 44px 26px; color: #fff; background: radial-gradient(120% 140% at 100% 0%, rgba(242,191,120,.35) 0%, rgba(242,191,120,0) 45%), linear-gradient(135deg, #1F5C4A 0%, #862875 55%, #E92D79 100%); }
+.head img { height: 40px; display: block; margin-bottom: 12px; }
+.head h1 { margin: 0; font: 600 26px 'Playfair Display', Georgia, serif; opacity: .95; }
+.body { padding: 40px 44px; }
+.title { margin: 0; font: 600 42px/1.15 'Playfair Display', Georgia, serif; }
+.who { font-size: 22px; line-height: 1.4; color: var(--muted); margin: 12px 0 30px; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.step { display: flex; gap: 16px; padding: 18px 22px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 18px; background: #fff; transition: all .25s; }
+.n { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; font-weight: 700; background: #f6edf0; color: var(--muted); }
+.st { display: flex; flex-direction: column; gap: 4px; padding-top: 3px; }
+.stt { font-weight: 600; font-size: 23px; }
+.stb { font-size: 20px; color: var(--muted); line-height: 1.45; display: none; }
+.step.now { border-color: var(--rasp); background: #fff5f9; box-shadow: 0 0 0 3px rgba(233,45,121,.10); }
+.step.now .n { background: var(--rasp); color: #fff; }
+.step.now .stb { display: block; }
+.step.done .n { background: #e9f7ee; color: #15803d; }
+
+/* fără panou (ecran împărțit): bandă sus + subtitrare jos */
+.band { position: absolute; left: 0; right: 0; top: 0; height: 112px; padding: 22px 48px; color: #fff; display: none;
+  background: radial-gradient(120% 140% at 100% 0%, rgba(242,191,120,.35) 0%, rgba(242,191,120,0) 45%), linear-gradient(135deg, #1F5C4A 0%, #862875 55%, #E92D79 100%); }
+.band .chap { font-size: 18px; opacity: .85; letter-spacing: .02em; }
+.band .bt { font: 600 34px 'Playfair Display', Georgia, serif; margin-top: 2px; }
+.sub { position: absolute; left: 48px; right: 48px; bottom: 26px; min-height: 96px; padding: 18px 28px; border-radius: 22px; display: none;
+  background: rgba(255,255,255,.96); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(60,20,40,.12); }
+.sub .s1 { font-weight: 700; font-size: 26px; }
+.sub .s1 b { color: var(--rasp); margin-right: 10px; }
+.sub .s2 { font-size: 21px; color: var(--muted); margin-top: 4px; }
+.split .panel { display: none; }
+.split .band, .split .sub { display: block; }
+
+/* dispozitive */
+.dev { position: absolute; transform-origin: 0 0; }
+.dev .label { position: absolute; left: 0; right: 0; top: -40px; text-align: center; font-weight: 700; font-size: 20px; color: var(--ink); }
+.dev .label span { color: var(--rasp); }
+.phone { width: 418px; height: 898px; padding: 27px 14px; border-radius: 58px; background: #1d1416; box-shadow: 0 30px 70px rgba(40,10,25,.28), inset 0 0 0 2px #3a2a2e; }
+.phone .scr { width: 390px; height: 844px; border-radius: 40px; overflow: hidden; background: #fff; position: relative; }
+.phone .tag { position: absolute; top: 7px; left: 0; right: 0; text-align: center; font-size: 10px; letter-spacing: .12em; font-weight: 700; color: #fff; opacity: .9; }
+.browser { width: 1280px; height: 844px; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: 0 30px 70px rgba(40,10,25,.22); border: 1px solid #e6d8dc; }
+.bar { height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #f5eef0; border-bottom: 1px solid #eadde1; font-size: 15px; color: #6b5a5e; }
+.bar .dots i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; background: #e6c9d2; }
+.bar .url { flex: 1; background: #fff; border-radius: 9px; padding: 6px 14px; }
+.bar .tag2 { font-size: 11px; letter-spacing: .1em; font-weight: 700; color: var(--rasp); }
+iframe { border: 0; display: block; background: #fff; }
+.phone iframe { width: 390px; height: 844px; }
+.browser iframe { width: 1280px; height: 800px; }
+.finger { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; pointer-events: none; z-index: 50;
+  background: rgba(233,45,121,.28); border: 3px solid rgba(233,45,121,.85); opacity: 0; transition: opacity .2s, transform .15s, left .45s cubic-bezier(.3,.7,.3,1), top .45s cubic-bezier(.3,.7,.3,1); }
+.finger.on { opacity: 1; }
+.finger.down { transform: scale(.78); background: rgba(233,45,121,.5); }
+.flash { box-shadow: 0 0 0 6px rgba(233,45,121,.35), 0 30px 70px rgba(40,10,25,.28) !important; transition: box-shadow .3s; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <aside class="panel">
+    <div class="head"><img src="/images/logo-emanuela-light.png" alt="" /><h1 id="chap"></h1></div>
+    <div class="body"><h2 class="title" id="title"></h2><div class="who" id="who"></div><ol class="steps" id="steps"></ol></div>
+  </aside>
+  <main class="area" id="area">
+    <div class="band"><div class="chap" id="bchap"></div><div class="bt" id="btitle"></div></div>
+    <div class="sub" id="sub"><div class="s1" id="s1"></div><div class="s2" id="s2"></div></div>
+    <div class="finger" id="finger"></div>
+  </main>
+</div>
+<script>
+try { sessionStorage.clear(); } catch (e) {}
+const $ = (id) => document.getElementById(id);
+const film = {
+  cfg: null, devs: {},
+  setup(cfg) {
+    this.cfg = cfg;
+    const st = $('stage');
+    st.className = 'stage ' + (cfg.split ? 'split ' : '') + (cfg.season || '');
+    $('chap').textContent = $('bchap').textContent = cfg.chapter || '';
+    $('title').textContent = cfg.title || ''; $('btitle').textContent = cfg.title || '';
+    $('who').textContent = cfg.who || '';
+    $('steps').innerHTML = (cfg.steps || []).map((s, i) =>
+      `<li class="step" id="st${i}"><span class="n">${i + 1}</span><span class="st"><span class="stt">${s.title}</span><span class="stb">${s.body || ''}</span></span></li>`).join('');
+  },
+  step(i) {
+    (this.cfg.steps || []).forEach((s, k) => {
+      const el = $('st' + k); if (!el) return;
+      el.className = 'step ' + (k < i ? 'done' : k === i ? 'now' : '');
+      el.querySelector('.n').textContent = k < i ? '✓' : String(k + 1);
+    });
+    const s = this.cfg.steps[i];
+    if (s) { $('s1').innerHTML = `<b>${i + 1}.</b>${s.title}`; $('s2').textContent = s.body || ''; }
+  },
+  device(d) {
+    // d: {id, kind: 'phone'|'browser', x, y, scale, label, url, src}
+    let el = this.devs[d.id];
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'dev';
+      el.innerHTML = d.kind === 'phone'
+        ? `<div class="label"></div><div class="phone"><div class="scr"><div class="tag">PROTOTIP · DATE DE PROBĂ</div><iframe name="${d.id}"></iframe></div></div>`
+        : `<div class="label"></div><div class="browser"><div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url"></span><span class="tag2">PROTOTIP · DATE DE PROBĂ</span></div><iframe name="${d.id}"></iframe></div>`;
+      $('area').appendChild(el);
+      this.devs[d.id] = el;
+    }
+    el.style.left = d.x + 'px'; el.style.top = d.y + 'px'; el.style.transform = `scale(${d.scale || 1})`;
+    el.style.display = d.hidden ? 'none' : '';
+    el.querySelector('.label').innerHTML = d.label || '';
+    if (d.url) { const u = el.querySelector('.url'); if (u) u.textContent = d.url; }
+    if (d.src) el.querySelector('iframe').src = d.src;
+    return true;
+  },
+  hide(id) { if (this.devs[id]) this.devs[id].style.display = 'none'; },
+  flash(id) { const p = this.devs[id]?.querySelector('.phone,.browser'); if (!p) return; p.classList.add('flash'); setTimeout(() => p.classList.remove('flash'), 1400); },
+  finger(x, y, down, on = true) {
+    const a = $('area').getBoundingClientRect(); const f = $('finger');
+    f.style.left = (x - a.left) + 'px'; f.style.top = (y - a.top) + 'px';
+    f.classList.toggle('on', on); f.classList.toggle('down', !!down);
+  },
+};
+window.film = film;
+</script>
+</body>
+</html>
