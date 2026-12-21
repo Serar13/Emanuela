@@ -309,12 +309,13 @@ export default function LoyaltyScreen({ navigation }) {
       {/* 4. Rewards Description list */}
       <View style={styles.infoSection}>
         <Text style={styles.sectionTitle}>Beneficii Niveluri VIP</Text>
+        <Text style={[styles.infoBody, { marginBottom: 12 }]}>Beneficiile nivelurilor se oferă în cofetărie: arată Codul QR de Membru la casă.</Text>
         
         <View style={styles.infoRow}>
           <Ionicons name="shield-checkmark" size={20} color="#cd7f32" style={styles.infoIcon} />
           <View style={styles.infoTextContainer}>
             <Text style={styles.infoHeadline}>Bronze Member (0 - 199 pct)</Text>
-            <Text style={styles.infoBody}>Primești 15 puncte de fidelitate la fiecare felie achiziționată.</Text>
+            <Text style={styles.infoBody}>Primești 1 punct VIP la fiecare 10 lei: automat la comenzile din aplicație, sau la casă când arăți Codul QR de Membru.</Text>
           </View>
         </View>
 

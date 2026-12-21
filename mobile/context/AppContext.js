@@ -871,7 +871,10 @@ export const AppProvider = ({ children }) => {
     setIsLoggedIn(false);
   };
 
-  const requestAuth = (reason) => {
+  // După conectare/cont nou, clientul revine direct în coș (nu în catalog).
+  const [resumeCheckout, setResumeCheckout] = useState(false);
+  const requestAuth = (reason, options = {}) => {
+    if (options.resumeCheckout) setResumeCheckout(true);
     setIsGuest(false);
   };
 
@@ -1162,6 +1165,8 @@ export const AppProvider = ({ children }) => {
       setIsGuest,
       loginAsGuest,
       requestAuth,
+      resumeCheckout,
+      setResumeCheckout,
       login,
       resetPassword,
       register,

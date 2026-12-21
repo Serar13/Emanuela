@@ -1,22 +1,24 @@
 import { useAuth } from "../auth/AuthContext";
 
+// Grupate pe ce face omul: 16 butoane la rând erau greu de parcurs, iar
+// „Campanii” și „Promoții” se confundau (acum au și o explicație scurtă).
 export const NAV_ITEMS = [
-  { key: "dashboard", label: "Dashboard", icon: "📊" },
-  { key: "statistics", label: "Statistici", icon: "📈" },
-  { key: "siteContent", label: "Conținut site", icon: "✦" },
-  { key: "blog", label: "Blog", icon: "✍️" },
-  { key: "candyBarSettings", label: "Candy Bar", icon: "🍬" },
-  { key: "orderSettings", label: "Setări comenzi", icon: "🕒" },
-  { key: "campaigns", label: "Campanii", icon: "🎄" },
-  { key: "orders", label: "Comenzi", icon: "🛍️" },
-  { key: "products", label: "Produse", icon: "🍰" },
-  { key: "categories", label: "Categorii", icon: "🗂️" },
-  { key: "promotions", label: "Promoții", icon: "🏷️" },
-  { key: "notifications", label: "Notificări Push", icon: "🔔" },
-  { key: "locations", label: "Locații", icon: "📍" },
-  { key: "offerRequests", label: "Cereri Evenimente", icon: "🎉" },
-  { key: "reviews", label: "Recenzii", icon: "⭐" },
-  { key: "users", label: "Clienți & Fidelitate", icon: "👥" }
+  { key: "dashboard", label: "Dashboard", icon: "📊", group: "Zi de zi" },
+  { key: "orders", label: "Comenzi", icon: "🛍️", group: "Zi de zi" },
+  { key: "offerRequests", label: "Cereri Evenimente", icon: "🎉", group: "Zi de zi" },
+  { key: "users", label: "Clienți & Fidelitate", icon: "👥", group: "Zi de zi" },
+  { key: "statistics", label: "Statistici", icon: "📈", group: "Zi de zi" },
+  { key: "campaigns", label: "Campanii de sezon", hint: "Crăciun, Paște: temă + produse", icon: "🎄", group: "Marketing" },
+  { key: "promotions", label: "Promoții & coduri", hint: "Happy Hour, ultima oră, coduri", icon: "🏷️", group: "Marketing" },
+  { key: "notifications", label: "Notificări Push", icon: "🔔", group: "Marketing" },
+  { key: "products", label: "Produse", icon: "🍰", group: "Catalog" },
+  { key: "categories", label: "Categorii", icon: "🗂️", group: "Catalog" },
+  { key: "candyBarSettings", label: "Candy Bar", icon: "🍬", group: "Catalog" },
+  { key: "siteContent", label: "Conținut site", icon: "✦", group: "Site" },
+  { key: "blog", label: "Blog", icon: "✍️", group: "Site" },
+  { key: "reviews", label: "Recenzii", icon: "⭐", group: "Site" },
+  { key: "locations", label: "Locații & program", icon: "📍", group: "Setări" },
+  { key: "orderSettings", label: "Setări comenzi", icon: "🕒", group: "Setări" }
 ];
 
 export default function Layout({ active, onNavigate, children }) {
@@ -35,14 +37,21 @@ export default function Layout({ active, onNavigate, children }) {
         </div>
 
         <nav className="admin-nav">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.key}
-              className={`nav-item ${active === item.key ? "active" : ""}`}
-              onClick={() => onNavigate(item.key)}
-            >
-              <span className="nav-icon">{item.icon}</span> {item.label}
-            </button>
+          {NAV_ITEMS.map((item, index) => (
+            <div key={item.key} className="nav-entry">
+              {item.group !== NAV_ITEMS[index - 1]?.group && <div className="nav-group">{item.group}</div>}
+              <button
+                className={`nav-item ${active === item.key ? "active" : ""}`}
+                onClick={() => onNavigate(item.key)}
+                title={item.hint || item.label}
+              >
+                <span className="nav-icon">{item.icon}</span>
+                <span className="nav-text">
+                  {item.label}
+                  {item.hint && <small className="nav-hint">{item.hint}</small>}
+                </span>
+              </button>
+            </div>
           ))}
         </nav>
 

@@ -32,7 +32,7 @@ const FALLBACK_LOCATIONS = ['Târgu Mureș', 'Câmpia Turzii'];
 export default function HomeScreen({ route }) {
   const {
     cart, addToCart, removeFromCart, updateQuantity, clearCart,
-    placeOrder, colors, isLoggedIn, requestAuth: openAuth, t,
+    placeOrder, colors, isLoggedIn, requestAuth: openAuth, resumeCheckout, setResumeCheckout, t,
     products, categories: catalogCategories, productsLoading, locations, offers, orderSettings,
     seasonalCampaign
   } = useApp();
@@ -268,11 +268,19 @@ export default function HomeScreen({ route }) {
         { text: t('cancel'), style: 'cancel' },
         {
           text: t('connectOrRegister'),
-          onPress: () => openAuth(reason)
+          onPress: () => openAuth(reason, { resumeCheckout: true })
         }
       ]
     );
   };
+
+  // Tocmai s-a conectat/și-a făcut cont din coș: redeschidem coșul cu produsele lui.
+  useEffect(() => {
+    if (isLoggedIn && resumeCheckout && !quickMode) {
+      setResumeCheckout(false);
+      if (cart.length) openCart(); // cu animația normală (altfel coșul nu se derulează)
+    }
+  }, [isLoggedIn, resumeCheckout, quickMode, cart.length, setResumeCheckout]);
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
@@ -681,6 +689,15 @@ export default function HomeScreen({ route }) {
                 </View>
               ))}
 
+              {!isLoggedIn && (
+                <TouchableOpacity style={styles.guestNotice} onPress={() => promptAuth(t('connectingOrRegistering'))}>
+                  <Ionicons name="person-circle-outline" size={22} color="#E92D79" />
+                  <Text style={styles.guestNoticeText}>
+                    Pentru trimitere ai nevoie de un cont gratuit (30 de secunde). Coșul rămâne, iar după cont revii direct aici.
+                  </Text>
+                </TouchableOpacity>
+              )}
+
               {/* Order Mode Toggle: Ridicare vs Livrare */}
               <View style={styles.checkoutConfig}>
                 <Text style={styles.configLabel}>Modalitate Comandă:</Text>
@@ -735,11 +752,11 @@ export default function HomeScreen({ route }) {
                 {fulfillmentType === 'pickup' ? (
                   <View style={{ marginTop: 10 }}>
                     <Text style={styles.subConfigLabel}>Alege locația pentru ridicare:</Text>
-                    <View style={styles.rowPicker}>
+                    <View style={styles.locationGrid}>
                       {locationNames.map(loc => (
                         <TouchableOpacity
                           key={loc}
-                          style={[styles.pickerOption, pickupLocation === loc && styles.pickerOptionActive]}
+                          style={[styles.pickerOption, styles.locationOption, pickupLocation === loc && styles.pickerOptionActive]}
                           onPress={() => setPickupLocation(loc)}
                         >
                           <Text style={[styles.pickerText, pickupLocation === loc && styles.pickerTextActive]}>
@@ -834,7 +851,7 @@ export default function HomeScreen({ route }) {
                           Surprinde pe cineva drag (Comandă Cadou)
                         </Text>
                         <Text style={styles.giftToggleSubtitle}>
-                          Livrare cadou & felicitare caligrafică inclusă gratuit
+                          {fulfillmentType === 'delivery' ? 'Livrare cadou & felicitare caligrafică incluse gratuit' : 'Ambalaj de cadou & felicitare caligrafică incluse gratuit'}
                         </Text>
                       </View>
                     </View>
@@ -1858,14 +1875,46 @@ const getStyles = (colors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent'
   },
+  locationGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  locationOption: {
+    flex: 0,
+    flexGrow: 1,
+    flexBasis: '30%',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 8
+  },
+  guestNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    marginBottom: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#F3C9DA',
+    backgroundColor: '#FDF0F5'
+  },
+  guestNoticeText: {
+    flex: 1,
+    color: '#7A2148',
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600'
+  },
   pickerOptionActive: {
     borderColor: colors.gold,
     backgroundColor: colors.goldMuted
   },
   pickerText: {
     color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: 'bold'
+    fontSize: 13,
+    fontWeight: 'bold',
+    textAlign: 'center'
   },
   pickerTextActive: {
     color: colors.gold

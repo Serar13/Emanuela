@@ -47,7 +47,7 @@ consolă `VERIFY OK/FAIL <caz>` și la final `VERIFY DONE n/n`. Doar unele:
 
 ## Publicare (canal de previzualizare, nu site-ul real)
 
-**Link:** https://laborator-emanuela--prototip-7ttqatij.web.app — expiră 2026-12-07.
+**Link:** https://laborator-emanuela--prototip-7ttqatij.web.app — republicat 2026-12-21, expiră 2027-01-20.
 Republicarea cu aceeași comandă păstrează linkul și reînnoiește expirarea.
 
 ```bash
@@ -95,5 +95,5 @@ Ecranul din webadmin nu e în prototip (necesită Firebase-ul fals și pentru we
 
 - Reguli Firestore (cu `goldenTicketClaims`), site și webadmin: publicate pe proiectul `emanuela-da572`.
   Campania pornește oprită: clienții nu văd nimic nou până nu o activează adminul din Campanii.
-- Prototip: https://laborator-emanuela--prototip-7ttqatij.web.app (canal `prototip`, expiră 2026-12-31).
+- Prototip: https://laborator-emanuela--prototip-7ttqatij.web.app (canal `prototip`, expiră 2027-01-20).
 - Aplicația mobilă nu se publică din hosting: cere build nou și trimitere în App Store / Google Play.

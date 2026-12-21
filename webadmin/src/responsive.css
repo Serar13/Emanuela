@@ -8,6 +8,8 @@
   .admin-brand h2 { font-size: 14px; white-space: nowrap; }
   .admin-nav { display: flex; flex: 1; gap: 4px; padding: 8px 6px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
   .nav-item { width: auto; white-space: nowrap; padding: 9px 12px; flex: none; }
+  .nav-entry { display: contents; }
+  .nav-group, .nav-hint { display: none; }
   .admin-footer { display: none; }
   .admin-header { position: static; padding: 14px 16px; }
   .admin-content { padding: 14px; }

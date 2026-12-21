@@ -287,7 +287,11 @@ body {
 }
 .nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
 .nav-item.active { background: var(--accent); color: #fff; }
-.nav-icon { width: 20px; text-align: center; }
+.nav-icon { width: 20px; text-align: center; flex: none; }
+.nav-group { margin: 14px 12px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.45); }
+.nav-entry:first-child .nav-group { margin-top: 2px; }
+.nav-text { display: flex; flex-direction: column; line-height: 1.25; }
+.nav-hint { font-size: 11px; opacity: .65; font-weight: 400; }
 .admin-footer {
   padding: 16px 18px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);

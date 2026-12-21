@@ -52,6 +52,40 @@ const DEFAULTS = {
 const parseDates = (text) =>
   String(text || "").split(/[,\s]+/).map((d) => d.trim()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
 
+// Zilele de ridicare: calendar + etichete, nu text „AAAA-LL-ZZ, separate prin virgulă”
+// (ușor de greșit). Valoarea rămâne textul cu virgule, ca la salvare (parseDates).
+const ZILE_SCURT = ["Dum", "Lun", "Mar", "Mie", "Joi", "Vin", "Sâm"];
+const LUNI_SCURT = ["ian", "feb", "mar", "apr", "mai", "iun", "iul", "aug", "sep", "oct", "noi", "dec"];
+const labelForDate = (key) => {
+  const [y, m, d] = key.split("-").map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
+  return `${ZILE_SCURT[wd]}, ${d} ${LUNI_SCURT[m - 1]} ${y}`;
+};
+function DateListField({ value, onChange }) {
+  const [draft, setDraft] = useState("");
+  const dates = parseDates(value);
+  const write = (list) => onChange([...new Set(list)].sort().join(", "));
+  return (
+    <div className="camp-dates">
+      <div className="camp-date-chips">
+        {dates.length === 0 && <span className="camp-date-empty">Nicio zi aleasă încă.</span>}
+        {dates.map((d) => (
+          <span key={d} className="camp-date-chip">
+            {labelForDate(d)}
+            <button type="button" aria-label={`Scoate ${d}`} onClick={() => write(dates.filter((x) => x !== d))}>×</button>
+          </span>
+        ))}
+      </div>
+      <div className="camp-date-add">
+        <input type="date" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <button type="button" className="btn" disabled={!draft} onClick={() => { write([...dates, draft]); setDraft(""); }}>
+          + Adaugă ziua
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // Idei de promoții pentru campanie: se creează ca ciorne INACTIVE, adminul le
 // verifică și le pornește din „Promoții”.
 function promoIdeas(theme, v) {
@@ -266,8 +300,8 @@ export default function Campaigns() {
         <SettingField label="Comenzi până la (inclusiv)" help="După această zi, produsele campaniei nu se mai pot comanda.">
           <input type="date" value={values.orderUntil || ""} onChange={(e) => set("orderUntil", e.target.value)} />
         </SettingField>
-        <SettingField label="Zile de ridicare / livrare" help="Date AAAA-LL-ZZ, separate prin virgulă. Clientul alege una dintre ele la coș." wide>
-          <input value={values.pickupDates || ""} onChange={(e) => set("pickupDates", e.target.value)} placeholder="2026-12-22, 2026-12-23, 2026-12-24" />
+        <SettingField label="Zile de ridicare / livrare" help="Alege din calendar zilele în care se pot ridica comenzile campaniei. Clientul alege una dintre ele la coș." wide>
+          <DateListField value={values.pickupDates || ""} onChange={(v) => set("pickupDates", v)} />
         </SettingField>
         <SettingField label="Afișează automat de la (opțional)" help="Dacă o completezi, tema apare singură de la această zi, cât timp campania e pornită.">
           <input type="date" value={values.showFrom || ""} onChange={(e) => set("showFrom", e.target.value)} />

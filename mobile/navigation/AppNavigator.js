@@ -189,6 +189,7 @@ export default function AppNavigator() {
               return <Ionicons name={iconName} size={size} color={focused ? colors.gold : colors.textMuted} />;
             },
             tabBarActiveTintColor: colors.gold,
+            tabBarLabelStyle: { fontSize: 11.5, fontWeight: '600' },
             tabBarInactiveTintColor: colors.textMuted,
             tabBarStyle: {
               backgroundColor: colors.cardBg,
@@ -196,7 +197,7 @@ export default function AppNavigator() {
               borderTopWidth: 1,
               paddingBottom: bottomInset,
               paddingTop: 8,
-              height: 56 + bottomInset,
+              height: 60 + bottomInset,
             },
             headerStyle: {
               backgroundColor: colors.cardBg,
@@ -436,6 +437,8 @@ const styles = StyleSheet.create({
     marginRight: 15,
   },
   langBtn: {
+    minWidth: 40,
+    minHeight: 40,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
@@ -445,6 +448,8 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   aboutBtn: {
+    minWidth: 40,
+    minHeight: 40,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
@@ -454,6 +459,8 @@ const styles = StyleSheet.create({
     marginLeft: 15,
   },
   profileHeaderBtn: {
+    minWidth: 40,
+    minHeight: 40,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,

@@ -748,7 +748,7 @@ export const cases = [
       },
       {
         title: 'Încearcă să trimită',
-        body: 'Aplicația îi cere să intre în cont sau să-și facă unul.',
+        body: 'Coșul îl anunță din timp că are nevoie de un cont gratuit; la trimitere i-l cere.',
         act: async (d) => {
           await d.tap('La preluare / livrare');
           await d.tap('Trimite Comanda', { settle: 1000 });
@@ -773,10 +773,11 @@ export const cases = [
       },
       {
         title: 'Coșul l-a așteptat',
-        body: 'Tortul e tot în coș; trimite comanda.',
+        body: 'După cont, aplicația îl duce direct înapoi în coș, cu tortul; trimite comanda.',
         act: async (d) => {
           await d.tap('OK');
-          await openCart(d);
+          await d.expect('Modalitate Comandă:');
+          await d.scrollTo('Metodă de Plată:');
           await sendOrder(d);
         },
         hold: 3200,

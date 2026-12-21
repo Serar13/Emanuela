@@ -33,3 +33,11 @@
   .camp-switch-btn { margin-left: 0; width: 100%; }
   .camp-idea { flex-direction: column; align-items: stretch; }
 }
+
+.camp-dates { display: grid; gap: 10px; }
+.camp-date-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.camp-date-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 999px; background: #fdeef4; color: #9d1d52; font-weight: 600; font-size: 14px; }
+.camp-date-chip button { border: 0; background: #fff; color: #9d1d52; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 16px; line-height: 1; }
+.camp-date-empty { color: var(--muted); font-size: 14px; }
+.camp-date-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.camp-date-add input { max-width: 220px; }
